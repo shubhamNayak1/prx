@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   EXPENSE_TYPE_LABEL,
   ExpenseInput,
@@ -10,6 +10,7 @@ import {
 import { ApiError } from "@/lib/api";
 import { captureGeo } from "@/lib/visits";
 import { localDateISO } from "@/lib/attendance";
+import { ExpensePolicy, policiesApi } from "@/lib/policies";
 
 const TYPES: ExpenseType[] = ["TA", "DA", "ACTUAL"];
 
@@ -24,6 +25,7 @@ export function NewExpenseSheet({ onClose, onSaved }: {
   const [type, setType] = useState<ExpenseType>("TA");
   const [date, setDate] = useState(localDateISO());
   const [amount, setAmount] = useState("");
+  const [amountAuto, setAmountAuto] = useState(true);
   const [fromLocation, setFromLocation] = useState("");
   const [toLocation, setToLocation] = useState("");
   const [distanceKm, setDistanceKm] = useState("");
@@ -32,6 +34,32 @@ export function NewExpenseSheet({ onClose, onSaved }: {
   const [remarks, setRemarks] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [policy, setPolicy] = useState<ExpensePolicy | null>(null);
+
+  useEffect(() => {
+    policiesApi.me()
+      .then(({ policy }) => setPolicy(policy))
+      .catch(() => { /* no policy = no auto-fill, nothing to show */ });
+  }, []);
+
+  // Auto-compute the amount from the active type + policy, unless the user
+  // has manually overridden it this session.
+  useEffect(() => {
+    if (!policy || !amountAuto) return;
+    if (type === "TA") {
+      const km = Number(distanceKm);
+      if (Number.isFinite(km) && km > 0) {
+        setAmount((km * Number(policy.taRatePerKm)).toFixed(2));
+      } else {
+        setAmount("");
+      }
+    } else if (type === "DA") {
+      setAmount(Number(policy.daFlatRate).toFixed(0));
+    } else {
+      // ACTUAL has no auto-fill — user types a real receipt amount
+      if (amountAuto) setAmount("");
+    }
+  }, [type, distanceKm, policy, amountAuto]);
 
   async function save() {
     setErr(null);
@@ -177,10 +205,35 @@ export function NewExpenseSheet({ onClose, onSaved }: {
             inputMode="decimal"
             min="0"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => { setAmount(e.target.value); setAmountAuto(false); }}
             placeholder="450"
             className={inputCls}
           />
+          {policy && amountAuto && type === "TA" && distanceKm && Number(distanceKm) > 0 && (
+            <span className="text-[10px] text-[color:var(--on-surface-variant)]">
+              Auto-computed: {distanceKm} km × ₹{Number(policy.taRatePerKm).toFixed(2)}/km
+              ({policy.grade}).
+            </span>
+          )}
+          {policy && amountAuto && type === "DA" && (
+            <span className="text-[10px] text-[color:var(--on-surface-variant)]">
+              Auto-filled from your {policy.grade} grade DA rate.
+            </span>
+          )}
+          {policy && !amountAuto && (
+            <button
+              type="button"
+              onClick={() => setAmountAuto(true)}
+              className="text-[10px] text-[color:var(--primary)] font-medium self-start"
+            >
+              Reset to policy
+            </button>
+          )}
+          {!policy && (
+            <span className="text-[10px] text-[color:var(--on-surface-variant)]">
+              No rate policy on file for your grade — type the amount.
+            </span>
+          )}
         </Field>
 
         <Field label="Remarks (optional)">

@@ -160,7 +160,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "People", initial: "P", href: "/people" },
       { label: "Approvals", initial: "A", href: "/approvals" },
       { label: "Team", initial: "T", href: "/team" },
-      { label: "Billing", initial: "₹" },
+      { label: "Settings", initial: "S", href: "/settings" },
     ];
   }
   // SM / RM
