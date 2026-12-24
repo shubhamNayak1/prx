@@ -160,14 +160,16 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "People", initial: "P", href: "/people" },
       { label: "Approvals", initial: "A", href: "/approvals" },
       { label: "Team", initial: "T", href: "/team" },
+      { label: "Reports", initial: "R", href: "/reports" },
       { label: "Settings", initial: "S", href: "/settings" },
+      { label: "Clients", initial: "C", href: "/clients" },
     ];
   }
   // SM / RM
   return [
     { label: "Approvals", initial: "A", href: "/approvals" },
     { label: "Team", initial: "T", href: "/team" },
+    { label: "Reports", initial: "R", href: "/reports" },
     { label: "Clients", initial: "C", href: "/clients" },
-    { label: "Reports", initial: "R" },
   ];
 }
