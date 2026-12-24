@@ -71,6 +71,21 @@ export const EXPENSE_TYPE_LABEL: Record<ExpenseType, string> = {
   ACTUAL: "Actual expense",
 };
 
+export type ExpenseInput = {
+  date: string; // YYYY-MM-DD
+  type: ExpenseType;
+  category?: string;
+  amount: number;
+  fromLocation?: string;
+  toLocation?: string;
+  distanceKm?: number;
+  modeOfTravel?: string;
+  billPhoto?: string;
+  remarks?: string;
+  actionLat?: number;
+  actionLng?: number;
+};
+
 export const expensesApi = {
   list: (opts?: { from?: string; to?: string; status?: ExpenseStatus; userId?: string }) => {
     const qs = new URLSearchParams();
@@ -81,8 +96,16 @@ export const expensesApi = {
     const s = qs.toString();
     return api.get<{ expenses: Expense[] }>(`/api/expenses${s ? `?${s}` : ""}`);
   },
+  create: (input: ExpenseInput) =>
+    api.post<{ expense: Expense }>("/api/expenses", input),
   review: (id: string, status: "APPROVED" | "REJECTED", remarks?: string) =>
     api.patch<{ expense: Expense }>(`/api/expenses/${id}/review`, { status, remarks }),
+};
+
+export const EXPENSE_STATUS_LABEL: Record<ExpenseStatus, string> = {
+  PENDING: "Pending",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
 };
 
 /* ---------- joint-work review ---------- */

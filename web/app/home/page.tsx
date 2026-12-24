@@ -147,10 +147,12 @@ type QuickAction = { label: string; initial: string; href?: string };
 function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
   if (role === "FIELD_PERSON") {
     return [
+      { label: "Punch in", initial: "P", href: "/attendance" },
       { label: "Start visit", initial: "V", href: "/visits/new" },
       { label: "Clients", initial: "C", href: "/clients" },
       { label: "Today's DCR", initial: "D", href: "/dcr" },
-      { label: "Punch in", initial: "P" },
+      { label: "My expenses", initial: "₹", href: "/expenses" },
+      { label: "Tour plan", initial: "T" },
     ];
   }
   if (role === "ADMIN") {

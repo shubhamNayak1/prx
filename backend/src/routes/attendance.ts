@@ -69,13 +69,28 @@ router.post('/punch-out', async (req, res) => {
   res.json({ attendance });
 });
 
-/** All of today's sessions for the signed-in user, newest first. */
+/** Sessions for the signed-in user on a given day, newest first. Defaults
+ *  to the server's UTC today. Punch-in/out store `date` as the client's
+ *  local calendar day via new Date('YYYY-MM-DD'), which lands on UTC
+ *  midnight — so accept the client's own day string here to keep the two
+ *  sides in sync across time zones. */
 router.get('/today', async (req, res) => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const q = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+    ? req.query.date
+    : null;
+
+  let start: Date;
+  if (q) {
+    start = new Date(q);
+  } else {
+    const now = new Date();
+    start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  }
+  const end = new Date(start);
+  end.setUTCDate(end.getUTCDate() + 1);
 
   const sessions = await prisma.attendance.findMany({
-    where: { userId: req.auth!.userId, date: today },
+    where: { userId: req.auth!.userId, date: { gte: start, lt: end } },
     orderBy: { punchInAt: 'desc' },
   });
   res.json({ sessions });
