@@ -28,6 +28,26 @@ export type TourPlan = {
   entries: TourPlanEntry[];
 };
 
+export type TourPlanEntryInput = {
+  clientId?: string;
+  area?: string;
+  notes?: string;
+};
+
+export type TourPlanInput = {
+  userId?: string;
+  date: string;
+  notes?: string;
+  entries: TourPlanEntryInput[];
+};
+
+export const TOUR_PLAN_STATUS_LABEL: Record<TourPlanStatus, string> = {
+  PLANNED: "Awaiting approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  COMPLETED: "Completed",
+};
+
 export const tourPlansApi = {
   list: (opts?: { from?: string; to?: string; userId?: string }) => {
     const qs = new URLSearchParams();
@@ -37,6 +57,8 @@ export const tourPlansApi = {
     const s = qs.toString();
     return api.get<{ plans: TourPlan[] }>(`/api/tour-plans${s ? `?${s}` : ""}`);
   },
+  create: (input: TourPlanInput) =>
+    api.post<{ plan: TourPlan }>("/api/tour-plans", input),
   review: (id: string, status: "APPROVED" | "REJECTED") =>
     api.patch<{ plan: TourPlan }>(`/api/tour-plans/${id}/review`, { status }),
 };

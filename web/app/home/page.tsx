@@ -152,7 +152,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Clients", initial: "C", href: "/clients" },
       { label: "Today's DCR", initial: "D", href: "/dcr" },
       { label: "My expenses", initial: "₹", href: "/expenses" },
-      { label: "Tour plan", initial: "T" },
+      { label: "Tour plan", initial: "T", href: "/plan" },
     ];
   }
   if (role === "ADMIN") {
