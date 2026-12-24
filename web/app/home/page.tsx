@@ -125,16 +125,16 @@ function navForRole(role: AuthUser["role"]): NavItem[] {
     return [
       { href: "/home", label: "Home", icon: <Dot /> },
       { href: "/people", label: "People", icon: <Dot /> },
-      { href: "/clients", label: "Clients", icon: <Dot /> },
-      { href: "/home", label: "More", icon: <Dot /> },
+      { href: "/approvals", label: "Approvals", icon: <Dot /> },
+      { href: "/team", label: "Team", icon: <Dot /> },
     ];
   }
-  // SM / RM — still mostly stubs, but share the field tools since RM also does field work
+  // SM / RM
   return [
     { href: "/home", label: "Home", icon: <Dot /> },
+    { href: "/approvals", label: "Approvals", icon: <Dot /> },
+    { href: "/team", label: "Team", icon: <Dot /> },
     { href: "/clients", label: "Clients", icon: <Dot /> },
-    { href: "/visits", label: "Visits", icon: <Dot /> },
-    { href: "/dcr", label: "DCR", icon: <Dot /> },
   ];
 }
 
@@ -156,15 +156,16 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
   if (role === "ADMIN") {
     return [
       { label: "People", initial: "P", href: "/people" },
-      { label: "Clients", initial: "C", href: "/clients" },
+      { label: "Approvals", initial: "A", href: "/approvals" },
+      { label: "Team", initial: "T", href: "/team" },
       { label: "Billing", initial: "₹" },
-      { label: "Settings", initial: "⚙" },
     ];
   }
+  // SM / RM
   return [
+    { label: "Approvals", initial: "A", href: "/approvals" },
+    { label: "Team", initial: "T", href: "/team" },
     { label: "Clients", initial: "C", href: "/clients" },
-    { label: "Visits", initial: "V", href: "/visits" },
-    { label: "Approvals", initial: "A" },
     { label: "Reports", initial: "R" },
   ];
 }

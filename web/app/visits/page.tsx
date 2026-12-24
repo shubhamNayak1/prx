@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav, NavItem } from "@/components/BottomNav";
@@ -11,7 +11,17 @@ import { Visit, visitsApi } from "@/lib/visits";
 import { CLIENT_TYPE_SHORT } from "@/lib/clients";
 
 export default function VisitsPage() {
+  return (
+    <Suspense fallback={null}>
+      <VisitsInner />
+    </Suspense>
+  );
+}
+
+function VisitsInner() {
   const router = useRouter();
+  const sp = useSearchParams();
+  const filterUserId = sp.get("userId") || undefined;
   const [me, setMe] = useState<AuthUser | null>(null);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,12 +37,12 @@ export default function VisitsPage() {
     setLoading(true); setErr(null);
     try {
       const { from, to } = dayWindow();
-      const r = await visitsApi.list({ from, to });
+      const r = await visitsApi.list({ from, to, userId: filterUserId });
       setVisits(r.visits);
     } catch (e) {
       setErr(mapErr(e));
     } finally { setLoading(false); }
-  }, []);
+  }, [filterUserId]);
 
   useEffect(() => { if (me) reload(); }, [me, reload]);
 
@@ -44,31 +54,44 @@ export default function VisitsPage() {
 
   if (!me) return null;
 
+  const repName = filterUserId ? visits[0]?.user?.name : null;
+
   return (
     <PhoneShell
       topBar={
         <TopBar
-          title="Today's visits"
+          title={repName ? `${repName}'s visits` : "Today's visits"}
           subtitle={`${stats.done} done · ${stats.open} open`}
           trailing={
-            <button
-              onClick={() => router.push("/home")}
-              className="text-xs text-[color:var(--primary)] font-medium"
-            >
-              Home
-            </button>
+            filterUserId ? (
+              <button
+                onClick={() => router.push("/team")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                ← Team
+              </button>
+            ) : (
+              <button
+                onClick={() => router.push("/home")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Home
+              </button>
+            )
           }
         />
       }
       bottomNav={<BottomNav items={navFor(me.role)} />}
     >
       <div className="p-4 flex flex-col gap-3 pb-20">
-        <button
-          onClick={() => router.push("/visits/new")}
-          className="w-full h-12 rounded-2xl bg-[color:var(--primary)] text-[color:var(--on-primary)] font-medium"
-        >
-          + Start a new visit
-        </button>
+        {!filterUserId && (
+          <button
+            onClick={() => router.push("/visits/new")}
+            className="w-full h-12 rounded-2xl bg-[color:var(--primary)] text-[color:var(--on-primary)] font-medium"
+          >
+            + Start a new visit
+          </button>
+        )}
 
         {err && (
           <div className="rounded-xl bg-red-50 text-red-700 text-sm p-3 flex justify-between items-center">
