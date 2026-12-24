@@ -14,12 +14,18 @@ async function main() {
   const PIN = '1234';
   const PIN_HASH = hash(PIN);
 
+  // Allow .env to override the admin (and manager) emails with real
+  // Gmail addresses so Google Sign-In works for the primary user.
+  const ADMIN_EMAIL = (process.env.SEED_ADMIN_EMAIL || 'admin@baseras.test').toLowerCase();
+  const RSM_EMAIL   = (process.env.SEED_RSM_EMAIL   || 'rsm.north@baseras.test').toLowerCase();
+  const ASM_EMAIL   = (process.env.SEED_ASM_EMAIL   || 'asm.delhi@baseras.test').toLowerCase();
+
   const admin = await prisma.user.upsert({
-    where: { email: 'admin@baseras.test' },
+    where: { email: ADMIN_EMAIL },
     update: { phone: '9000000001', pinHash: PIN_HASH, pinSetAt: new Date() },
     create: {
       companyId: company.id,
-      email: 'admin@baseras.test',
+      email: ADMIN_EMAIL,
       phone: '9000000001',
       passwordHash: hash('admin123'),
       pinHash: PIN_HASH,
@@ -31,11 +37,11 @@ async function main() {
   });
 
   const rsm = await prisma.user.upsert({
-    where: { email: 'rsm.north@baseras.test' },
+    where: { email: RSM_EMAIL },
     update: { phone: '9000000002', pinHash: PIN_HASH, pinSetAt: new Date() },
     create: {
       companyId: company.id,
-      email: 'rsm.north@baseras.test',
+      email: RSM_EMAIL,
       phone: '9000000002',
       passwordHash: hash('manager123'),
       pinHash: PIN_HASH,
@@ -49,11 +55,11 @@ async function main() {
   });
 
   const asm = await prisma.user.upsert({
-    where: { email: 'asm.delhi@baseras.test' },
+    where: { email: ASM_EMAIL },
     update: { phone: '9000000003', pinHash: PIN_HASH, pinSetAt: new Date() },
     create: {
       companyId: company.id,
-      email: 'asm.delhi@baseras.test',
+      email: ASM_EMAIL,
       phone: '9000000003',
       passwordHash: hash('manager123'),
       pinHash: PIN_HASH,

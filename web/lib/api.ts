@@ -13,11 +13,12 @@ async function request<T>(
 
   const res = await fetch(`${API_URL}${path}`, { ...init, headers });
   const text = await res.text();
-  let body: any = null;
+  let body: unknown = null;
   try { body = text ? JSON.parse(text) : null; } catch { body = text; }
 
   if (!res.ok) {
-    const msg = (body && typeof body === "object" && (body.message || body.error)) || res.statusText;
+    const b = body as { message?: string; error?: string } | null;
+    const msg = (b && (b.message || b.error)) || res.statusText;
     throw new ApiError(msg, res.status, body);
   }
   return body as T;
@@ -25,8 +26,8 @@ async function request<T>(
 
 export class ApiError extends Error {
   status: number;
-  body: any;
-  constructor(message: string, status: number, body: any) {
+  body: unknown;
+  constructor(message: string, status: number, body: unknown) {
     super(message);
     this.status = status;
     this.body = body;
@@ -46,32 +47,12 @@ export const api = {
 
 /* ---------- typed auth calls ---------- */
 
-export type OtpPurpose = "LOGIN" | "RESET_PIN";
-
-export type OtpUser = { id: string; name: string; role: string };
-export type SignedInUser = { id: string; name: string; email: string; role: string; companyId?: string };
+export type SignedInUser = {
+  id: string; name: string; email: string;
+  role: string; companyId?: string;
+};
 
 export const authApi = {
-  requestOtp: (phone: string, purpose: OtpPurpose = "LOGIN") =>
-    api.post<{ challengeId: string; expiresAt: string; channel: string; devCode?: string }>(
-      "/api/auth/request-otp",
-      { phone, purpose },
-    ),
-
-  verifyOtp: (phone: string, otp: string, purpose: OtpPurpose = "LOGIN") =>
-    api.post<{
-      exists: boolean;
-      hasPin: boolean;
-      setupToken: string;
-      user: OtpUser | null;
-    }>("/api/auth/verify-otp", { phone, otp, purpose }),
-
-  pinLogin: (phone: string, pin: string) =>
-    api.post<{ token: string; user: SignedInUser }>("/api/auth/pin-login", { phone, pin }),
-
-  setPin: (setupToken: string, pin: string) =>
-    api.post<{ token: string; user: SignedInUser }>(
-      "/api/auth/set-pin",
-      { setupToken, pin, confirmPin: pin },
-    ),
+  google: (idToken: string) =>
+    api.post<{ token: string; user: SignedInUser }>("/api/auth/google", { idToken }),
 };

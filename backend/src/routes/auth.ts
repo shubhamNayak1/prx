@@ -2,6 +2,7 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
+import { OAuth2Client } from 'google-auth-library';
 import { OtpPurpose } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { signToken, verifyToken } from '../lib/jwt';
@@ -266,6 +267,65 @@ router.post('/signup-complete', async (req, res) => {
     token,
     company: { id: company.id, name: company.name },
     user: { ...admin, companyId: company.id, passwordHash: undefined, pinHash: undefined },
+  });
+});
+
+/* ─────────────── Google Sign-In ───────────────
+ *
+ * The web client gets a Google ID token (JWT) from GIS, posts it here.
+ * We verify the token's signature with Google's public keys against our
+ * GOOGLE_CLIENT_ID, pull out the verified email, look up the user, and
+ * issue our own JWT. The user must already exist — admins add them;
+ * self-serve signup is a separate flow.
+ */
+
+const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
+const googleClient = new OAuth2Client(googleClientId);
+
+const googleLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 30,
+  keyBy: (req) => `google:ip:${clientIp(req)}`,
+  message: 'Too many sign-in attempts. Try again in 15 minutes.',
+});
+
+router.post('/google', googleLimiter, async (req, res) => {
+  if (!googleClientId) {
+    return res.status(500).json({
+      error: 'GOOGLE_NOT_CONFIGURED',
+      message: 'Server missing GOOGLE_CLIENT_ID. Ask the admin to set it in backend/.env.',
+    });
+  }
+
+  const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken : '';
+  if (!idToken) return res.status(400).json({ error: 'MISSING_ID_TOKEN' });
+
+  let email: string | undefined;
+  try {
+    const ticket = await googleClient.verifyIdToken({ idToken, audience: googleClientId });
+    const payload = ticket.getPayload();
+    if (!payload?.email || !payload.email_verified) {
+      return res.status(401).json({ error: 'EMAIL_NOT_VERIFIED' });
+    }
+    email = payload.email.toLowerCase();
+  } catch {
+    return res.status(401).json({ error: 'INVALID_ID_TOKEN' });
+  }
+  const user = await prisma.user.findFirst({
+    where: { email, isActive: true },
+  });
+  if (!user) {
+    return res.status(404).json({
+      error: 'NO_ACCOUNT_FOR_EMAIL',
+      message: `No account for ${email}. Ask your admin to add you.`,
+    });
+  }
+
+  const token = signToken({ userId: user.id, companyId: user.companyId, role: user.role });
+  res.json({
+    token,
+    user: {
+      id: user.id, email: user.email, name: user.name, role: user.role, companyId: user.companyId,
+    },
   });
 });
 
