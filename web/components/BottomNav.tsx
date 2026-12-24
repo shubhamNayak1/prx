@@ -15,10 +15,10 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   return (
     <nav className="shrink-0 border-t border-[color:var(--surface-variant)] bg-[color:var(--surface)] pb-safe">
       <ul className="flex items-stretch">
-        {items.map((it) => {
+        {items.map((it, i) => {
           const active = pathname === it.href || pathname.startsWith(it.href + "/");
           return (
-            <li key={it.href} className="flex-1">
+            <li key={`${i}-${it.href}`} className="flex-1">
               <Link
                 href={it.href}
                 className={`flex flex-col items-center gap-1 py-2 text-xs ${

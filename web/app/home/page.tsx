@@ -58,12 +58,17 @@ export default function HomePage() {
           {quickActionsForRole(role).map((a) => (
             <button
               key={a.label}
-              className="aspect-square rounded-2xl bg-[color:var(--surface)] shadow-sm flex flex-col items-center justify-center gap-2 text-sm"
+              onClick={() => a.href && router.push(a.href)}
+              disabled={!a.href}
+              className="aspect-square rounded-2xl bg-[color:var(--surface)] shadow-sm flex flex-col items-center justify-center gap-2 text-sm disabled:opacity-60"
             >
               <span className="w-10 h-10 rounded-xl bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] flex items-center justify-center font-semibold">
                 {a.initial}
               </span>
               <span className="text-[color:var(--on-surface)]">{a.label}</span>
+              {!a.href && (
+                <span className="text-[10px] text-[color:var(--on-surface-variant)]">soon</span>
+              )}
             </button>
           ))}
         </section>
@@ -111,24 +116,25 @@ function navForRole(role: AuthUser["role"]): NavItem[] {
   if (role === "FIELD_PERSON") {
     return [
       { href: "/home", label: "Home", icon: <Dot /> },
-      { href: "/plan", label: "Plan", icon: <Dot /> },
+      { href: "/clients", label: "Clients", icon: <Dot /> },
       { href: "/visits", label: "Visits", icon: <Dot /> },
-      { href: "/more", label: "More", icon: <Dot /> },
+      { href: "/dcr", label: "DCR", icon: <Dot /> },
     ];
   }
   if (role === "ADMIN") {
     return [
       { href: "/home", label: "Home", icon: <Dot /> },
       { href: "/people", label: "People", icon: <Dot /> },
-      { href: "/billing", label: "Billing", icon: <Dot /> },
-      { href: "/more", label: "More", icon: <Dot /> },
+      { href: "/clients", label: "Clients", icon: <Dot /> },
+      { href: "/home", label: "More", icon: <Dot /> },
     ];
   }
+  // SM / RM — still mostly stubs, but share the field tools since RM also does field work
   return [
     { href: "/home", label: "Home", icon: <Dot /> },
-    { href: "/approvals", label: "Approvals", icon: <Dot /> },
-    { href: "/team", label: "Team", icon: <Dot /> },
-    { href: "/more", label: "More", icon: <Dot /> },
+    { href: "/clients", label: "Clients", icon: <Dot /> },
+    { href: "/visits", label: "Visits", icon: <Dot /> },
+    { href: "/dcr", label: "DCR", icon: <Dot /> },
   ];
 }
 
@@ -136,27 +142,29 @@ function Dot() {
   return <span className="inline-block w-2 h-2 rounded-full bg-current" />;
 }
 
-function quickActionsForRole(role: AuthUser["role"]) {
+type QuickAction = { label: string; initial: string; href?: string };
+
+function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
   if (role === "FIELD_PERSON") {
     return [
+      { label: "Start visit", initial: "V", href: "/visits/new" },
+      { label: "Clients", initial: "C", href: "/clients" },
+      { label: "Today's DCR", initial: "D", href: "/dcr" },
       { label: "Punch in", initial: "P" },
-      { label: "Start visit", initial: "V" },
-      { label: "Clients", initial: "C" },
-      { label: "Today's DCR", initial: "D" },
     ];
   }
   if (role === "ADMIN") {
     return [
-      { label: "Invite user", initial: "+" },
-      { label: "People", initial: "P" },
+      { label: "People", initial: "P", href: "/people" },
+      { label: "Clients", initial: "C", href: "/clients" },
       { label: "Billing", initial: "₹" },
       { label: "Settings", initial: "⚙" },
     ];
   }
   return [
+    { label: "Clients", initial: "C", href: "/clients" },
+    { label: "Visits", initial: "V", href: "/visits" },
     { label: "Approvals", initial: "A" },
-    { label: "Team", initial: "T" },
-    { label: "Joint work", initial: "J" },
     { label: "Reports", initial: "R" },
   ];
 }
