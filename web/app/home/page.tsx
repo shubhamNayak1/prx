@@ -153,6 +153,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Today's DCR", initial: "D", href: "/dcr" },
       { label: "My expenses", initial: "₹", href: "/expenses" },
       { label: "Tour plan", initial: "T", href: "/plan" },
+      { label: "Samples", initial: "S", href: "/samples" },
     ];
   }
   if (role === "ADMIN") {
@@ -162,7 +163,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Team", initial: "T", href: "/team" },
       { label: "Reports", initial: "R", href: "/reports" },
       { label: "Settings", initial: "S", href: "/settings" },
-      { label: "Clients", initial: "C", href: "/clients" },
+      { label: "Samples", initial: "x", href: "/samples" },
     ];
   }
   // SM / RM
@@ -170,6 +171,6 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
     { label: "Approvals", initial: "A", href: "/approvals" },
     { label: "Team", initial: "T", href: "/team" },
     { label: "Reports", initial: "R", href: "/reports" },
-    { label: "Clients", initial: "C", href: "/clients" },
+    { label: "Samples", initial: "x", href: "/samples" },
   ];
 }

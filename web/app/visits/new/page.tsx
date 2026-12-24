@@ -11,6 +11,7 @@ import {
 } from "@/lib/clients";
 import { User, usersApi } from "@/lib/users";
 import { captureGeo, visitsApi } from "@/lib/visits";
+import { SampleBalanceRow, samplesApi } from "@/lib/samples";
 
 export default function NewVisitPage() {
   return (
@@ -173,8 +174,16 @@ function VisitCaptureForm({
   const [geoInfo, setGeoInfo] = useState<string>("Tap Submit to capture location");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [balance, setBalance] = useState<SampleBalanceRow[]>([]);
+  const [sampleGiven, setSampleGiven] = useState<Record<string, string>>({});
 
   const stockistMode = client.type === "STOCKIST";
+
+  useEffect(() => {
+    samplesApi.balance()
+      .then((r) => setBalance(r.balance.filter((b) => b.remaining > 0)))
+      .catch(() => { /* no stock = no picker */ });
+  }, []);
 
   useEffect(() => {
     if (!isJoint || managers.length) return;
@@ -201,6 +210,12 @@ function VisitCaptureForm({
     if (isJoint && !jointWithUserId) {
       return setErr("Pick the manager who joined you.");
     }
+    for (const b of balance) {
+      const q = Number(sampleGiven[b.issueId] ?? "");
+      if (Number.isFinite(q) && q > b.remaining) {
+        return setErr(`${b.product.name}: only ${b.remaining} ${b.product.unitType}s remaining.`);
+      }
+    }
     setBusy(true);
     try {
       setGeoInfo("Capturing location…");
@@ -210,7 +225,7 @@ function VisitCaptureForm({
       setGeoInfo(
         geoIn ? `Location captured (${geoIn.lat.toFixed(4)}, ${geoIn.lng.toFixed(4)})` : "No location (permission blocked)"
       );
-      await visitsApi.create({
+      const { visit } = await visitsApi.create({
         clientId: client.id,
         checkInAt,
         checkInLat: geoIn?.lat,
@@ -229,6 +244,29 @@ function VisitCaptureForm({
         isJointWork: isJoint,
         jointWithUserId: isJoint ? jointWithUserId || undefined : undefined,
       });
+
+      // Record sample distributions attached to the visit. These happen after
+      // the visit is created so each row can link back to visit.id. A failure
+      // here is surfaced but the visit itself is already saved.
+      const toGive = Object.entries(sampleGiven)
+        .map(([issueId, q]) => ({ issueId, q: Number(q) }))
+        .filter(({ q }) => Number.isInteger(q) && q > 0);
+      for (const { issueId, q } of toGive) {
+        try {
+          await samplesApi.distribute({
+            sampleIssueId: issueId,
+            visitId: visit.id,
+            quantity: q,
+            actionLat: geoIn?.lat,
+            actionLng: geoIn?.lng,
+          });
+        } catch (e) {
+          setErr(`Visit saved but sample give-out failed: ${mapErr(e)}`);
+          setBusy(false);
+          return;
+        }
+      }
+
       onDone();
     } catch (e) {
       setErr(mapErr(e));
@@ -316,6 +354,46 @@ function VisitCaptureForm({
           </Field>
         )}
       </section>
+
+      {balance.length > 0 && (
+        <section className="rounded-2xl bg-[color:var(--surface)] p-3 shadow-sm flex flex-col gap-2">
+          <p className="text-[11px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">
+            Samples given
+          </p>
+          {balance.map((b) => {
+            const val = sampleGiven[b.issueId] ?? "";
+            const n = Number(val);
+            const over = Number.isFinite(n) && n > b.remaining;
+            return (
+              <div key={b.issueId} className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{b.product.name}</p>
+                  <p className="text-[10px] text-[color:var(--on-surface-variant)]">
+                    {b.remaining} {b.product.unitType}
+                    {b.remaining === 1 ? "" : "s"} left · {b.product.isGift ? "gift" : "sample"}
+                  </p>
+                </div>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="0"
+                  max={b.remaining}
+                  value={val}
+                  onChange={(e) =>
+                    setSampleGiven((g) => ({ ...g, [b.issueId]: e.target.value }))
+                  }
+                  placeholder="0"
+                  className={`w-16 h-9 rounded-lg text-center text-sm outline-none ${
+                    over
+                      ? "bg-red-50 border border-red-400 text-red-700"
+                      : "bg-[color:var(--surface-variant)]"
+                  }`}
+                />
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {err && (
         <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</p>

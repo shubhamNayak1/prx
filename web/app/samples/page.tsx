@@ -1,0 +1,331 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { PhoneShell } from "@/components/PhoneShell";
+import { TopBar } from "@/components/TopBar";
+import { BottomNav } from "@/components/BottomNav";
+import { auth, AuthUser } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
+import {
+  SampleBalanceRow,
+  SampleProduct,
+  samplesApi,
+} from "@/lib/samples";
+import { User, usersApi } from "@/lib/users";
+import { NewProductSheet } from "./NewProductSheet";
+import { IssueStockSheet } from "./IssueStockSheet";
+
+type Tab = "balance" | "catalog" | "issue";
+
+export default function SamplesPage() {
+  const router = useRouter();
+  const [me, setMe] = useState<AuthUser | null>(null);
+  const [tab, setTab] = useState<Tab>("balance");
+  const [balance, setBalance] = useState<SampleBalanceRow[]>([]);
+  const [products, setProducts] = useState<SampleProduct[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
+  const [productSheet, setProductSheet] = useState(false);
+  const [issueSheet, setIssueSheet] = useState(false);
+
+  useEffect(() => {
+    const u = auth.getUser();
+    if (!u) { router.replace("/login"); return; }
+    setMe(u);
+    // Default tab matches role: FP → own balance, managers → catalog.
+    setTab(u.role === "FIELD_PERSON" ? "balance" : "catalog");
+  }, [router]);
+
+  const reload = useCallback(async () => {
+    if (!me) return;
+    setLoading(true); setErr(null);
+    try {
+      const promises: Promise<unknown>[] = [samplesApi.products().then((r) => setProducts(r.products))];
+      if (me.role === "FIELD_PERSON") {
+        promises.push(samplesApi.balance().then((r) => setBalance(r.balance)));
+      } else {
+        promises.push(usersApi.list().then(({ users }) =>
+          setUsers(users.filter((u) => u.isActive && u.role === "FIELD_PERSON")),
+        ));
+      }
+      await Promise.all(promises);
+    } catch (e) {
+      setErr(mapErr(e));
+    } finally { setLoading(false); }
+  }, [me]);
+
+  useEffect(() => { if (me) reload(); }, [me, reload]);
+
+  const tabs: Tab[] = me?.role === "FIELD_PERSON"
+    ? ["balance"]
+    : me?.role === "ADMIN"
+      ? ["catalog", "issue"]
+      : ["issue"]; // SM/RM can only issue; catalog mgmt is admin-only
+
+  if (!me) return null;
+
+  return (
+    <PhoneShell
+      topBar={
+        <TopBar
+          title="Samples"
+          subtitle={subtitleFor(me.role, balance, products)}
+          trailing={
+            <button
+              onClick={() => router.push("/home")}
+              className="text-xs text-[color:var(--primary)] font-medium"
+            >
+              Home
+            </button>
+          }
+        />
+      }
+      bottomNav={<BottomNav items={navFor(me.role)} />}
+    >
+      <div className="p-4 flex flex-col gap-3 pb-28">
+        {err && (
+          <div className="rounded-xl bg-red-50 text-red-700 text-sm p-3 flex justify-between items-center">
+            <span>{err}</span>
+            <button onClick={reload} className="font-medium">Try again</button>
+          </div>
+        )}
+
+        {tabs.length > 1 && (
+          <div className="flex gap-2 overflow-x-auto">
+            {tabs.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTab(t)}
+                className="h-9 px-4 rounded-full text-sm font-medium shrink-0"
+                style={tab === t ? {
+                  background: "var(--primary)", color: "var(--on-primary)",
+                } : {
+                  background: "var(--surface-variant)", color: "var(--on-surface-variant)",
+                }}
+              >
+                {tabLabel(t)}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {loading && !products.length ? (
+          <p className="text-sm text-[color:var(--on-surface-variant)]">Loading…</p>
+        ) : tab === "balance" ? (
+          <BalanceTab balance={balance} />
+        ) : tab === "catalog" ? (
+          <CatalogTab
+            products={products}
+            canEdit={me.role === "ADMIN"}
+          />
+        ) : (
+          <IssueTab
+            issuedProducts={products}
+            reps={users}
+            onIssueClick={() => setIssueSheet(true)}
+          />
+        )}
+      </div>
+
+      {me.role === "ADMIN" && tab === "catalog" && (
+        <button
+          onClick={() => setProductSheet(true)}
+          className="fixed bottom-24 right-5 h-14 rounded-full bg-[color:var(--primary)] text-[color:var(--on-primary)] font-medium text-sm shadow-lg px-5"
+        >
+          + Add product
+        </button>
+      )}
+
+      {me.role !== "FIELD_PERSON" && tab === "issue" && (
+        <button
+          onClick={() => setIssueSheet(true)}
+          className="fixed bottom-24 right-5 h-14 rounded-full bg-[color:var(--primary)] text-[color:var(--on-primary)] font-medium text-sm shadow-lg px-5"
+        >
+          + Issue stock
+        </button>
+      )}
+
+      {productSheet && (
+        <NewProductSheet
+          onClose={() => setProductSheet(false)}
+          onSaved={() => { setProductSheet(false); reload(); }}
+        />
+      )}
+      {issueSheet && (
+        <IssueStockSheet
+          products={products}
+          reps={users}
+          onClose={() => setIssueSheet(false)}
+          onSaved={() => { setIssueSheet(false); reload(); }}
+        />
+      )}
+    </PhoneShell>
+  );
+}
+
+function BalanceTab({ balance }: { balance: SampleBalanceRow[] }) {
+  if (balance.length === 0) {
+    return (
+      <div className="rounded-2xl bg-[color:var(--surface)] p-6 text-center text-sm text-[color:var(--on-surface-variant)]">
+        No samples issued to you yet.<br />
+        Your manager issues stock and it shows up here.
+      </div>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {balance.map((b) => (
+        <li
+          key={b.issueId}
+          className="rounded-2xl bg-[color:var(--surface)] shadow-sm px-4 py-3"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-xs font-semibold flex items-center justify-center shrink-0">
+              {b.product.isGift ? "GFT" : "SMP"}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold truncate">{b.product.name}</p>
+              <p className="text-[11px] text-[color:var(--on-surface-variant)]">
+                Issued {new Date(b.issuedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+                {" · "}{b.product.unitType}
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-base font-bold tabular-nums">{b.remaining}</p>
+              <p className="text-[10px] text-[color:var(--on-surface-variant)]">
+                of {b.issued}
+              </p>
+            </div>
+          </div>
+          <div className="mt-2 h-1.5 bg-[color:var(--surface-variant)] rounded-full overflow-hidden">
+            <div
+              className="h-full bg-[color:var(--primary)]"
+              style={{ width: `${(b.remaining / Math.max(1, b.issued)) * 100}%` }}
+            />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CatalogTab({ products, canEdit }: { products: SampleProduct[]; canEdit: boolean }) {
+  if (products.length === 0) {
+    return (
+      <div className="rounded-2xl bg-[color:var(--surface)] p-6 text-center text-sm text-[color:var(--on-surface-variant)]">
+        No products yet.
+        {canEdit && <><br />Tap <strong>+ Add product</strong> to seed the catalog.</>}
+      </div>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-2">
+      {products.map((p) => (
+        <li
+          key={p.id}
+          className="rounded-2xl bg-[color:var(--surface)] shadow-sm px-4 py-3 flex items-center gap-3"
+        >
+          <div className="w-10 h-10 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-xs font-semibold flex items-center justify-center shrink-0">
+            {p.isGift ? "GFT" : "SMP"}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold truncate">{p.name}</p>
+            <p className="text-[11px] text-[color:var(--on-surface-variant)]">
+              {p.unitType} {p.isGift ? "· gift item" : ""}
+            </p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function IssueTab({ issuedProducts, reps, onIssueClick }: {
+  issuedProducts: SampleProduct[];
+  reps: User[];
+  onIssueClick: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
+        <h2 className="text-sm font-semibold">Issue stock to a rep</h2>
+        <p className="text-xs text-[color:var(--on-surface-variant)] mt-1">
+          Pick a product and the rep who should carry it.
+          Reps give out from this stock on each visit.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Stat label="Products" value={String(issuedProducts.length)} />
+        <Stat label="Field reps" value={String(reps.length)} />
+      </div>
+      <button
+        onClick={onIssueClick}
+        className="h-11 rounded-full bg-[color:var(--primary)] text-[color:var(--on-primary)] text-sm font-semibold"
+      >
+        + Issue stock
+      </button>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-3 text-center">
+      <p className="text-2xl font-bold">{value}</p>
+      <p className="text-[10px] uppercase tracking-wide text-[color:var(--on-surface-variant)] mt-0.5">
+        {label}
+      </p>
+    </div>
+  );
+}
+
+function tabLabel(t: Tab) {
+  return t === "balance" ? "My stock" : t === "catalog" ? "Catalog" : "Issue to rep";
+}
+
+function subtitleFor(
+  role: AuthUser["role"],
+  balance: SampleBalanceRow[],
+  products: SampleProduct[],
+): string {
+  if (role === "FIELD_PERSON") {
+    const remaining = balance.reduce((s, b) => s + b.remaining, 0);
+    const kinds = balance.length;
+    return kinds === 0 ? "No stock yet" : `${remaining} units across ${kinds} product${kinds === 1 ? "" : "s"}`;
+  }
+  return `${products.length} product${products.length === 1 ? "" : "s"} in catalog`;
+}
+
+function mapErr(e: unknown): string {
+  if (e instanceof ApiError) return e.message || "Something went wrong.";
+  if (e instanceof TypeError) return "Can't reach the server. Is the backend running?";
+  return e instanceof Error ? e.message : "Something went wrong.";
+}
+
+function navFor(role: AuthUser["role"]) {
+  const dot = <span className="inline-block w-2 h-2 rounded-full bg-current" />;
+  if (role === "FIELD_PERSON") {
+    return [
+      { href: "/home", label: "Home", icon: dot },
+      { href: "/clients", label: "Clients", icon: dot },
+      { href: "/visits", label: "Visits", icon: dot },
+      { href: "/dcr", label: "DCR", icon: dot },
+    ];
+  }
+  if (role === "ADMIN") {
+    return [
+      { href: "/home", label: "Home", icon: dot },
+      { href: "/people", label: "People", icon: dot },
+      { href: "/approvals", label: "Approvals", icon: dot },
+      { href: "/team", label: "Team", icon: dot },
+    ];
+  }
+  return [
+    { href: "/home", label: "Home", icon: dot },
+    { href: "/approvals", label: "Approvals", icon: dot },
+    { href: "/team", label: "Team", icon: dot },
+    { href: "/clients", label: "Clients", icon: dot },
+  ];
+}
