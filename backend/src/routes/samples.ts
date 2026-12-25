@@ -119,11 +119,95 @@ router.get('/issues', async (req, res) => {
     include: {
       product: true,
       user: { select: { id: true, name: true } },
+      distributions: { select: { quantity: true } },
     },
     take: 200,
   });
-  res.json({ issues });
+  const shaped = issues.map((i) => {
+    const distributed = i.distributions.reduce((s, d) => s + d.quantity, 0);
+    const { distributions: _drop, ...rest } = i;
+    return { ...rest, distributed, remaining: i.quantity - distributed };
+  });
+  res.json({ issues: shaped });
 });
+
+/**
+ * Edit an outstanding issue. Admin-only. The new quantity must be at least
+ * what the rep has already distributed — otherwise the rep's running balance
+ * would go negative. Rejects stale edits where another concurrent distribution
+ * slipped in between the client's load and the PATCH.
+ */
+const issuePatchSchema = z.object({
+  quantity: z.number().int().positive(),
+});
+router.patch(
+  '/issues/:id',
+  requireRole(Role.ADMIN),
+  async (req, res) => {
+    const parsed = issuePatchSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+
+    const issue = await prisma.sampleIssue.findFirst({
+      where: {
+        id: req.params.id,
+        user: { companyId: req.auth!.companyId },
+      },
+      include: {
+        distributions: { select: { quantity: true } },
+      },
+    });
+    if (!issue) return res.status(404).json({ error: 'Issue not found' });
+
+    const distributed = issue.distributions.reduce((s, d) => s + d.quantity, 0);
+    if (parsed.data.quantity < distributed) {
+      return res.status(400).json({
+        error: `Quantity cannot drop below ${distributed} — that much is already distributed.`,
+      });
+    }
+
+    const updated = await prisma.sampleIssue.update({
+      where: { id: issue.id },
+      data: { quantity: parsed.data.quantity },
+    });
+    res.json({
+      issue: {
+        ...updated,
+        distributed,
+        remaining: updated.quantity - distributed,
+      },
+    });
+  },
+);
+
+/**
+ * Delete an issue. Only safe when nothing has been distributed off it —
+ * otherwise distribution rows would lose their anchor. Returns 409 instead
+ * of silently soft-deleting because the admin needs to know they can't
+ * untangle history retroactively.
+ */
+router.delete(
+  '/issues/:id',
+  requireRole(Role.ADMIN),
+  async (req, res) => {
+    const issue = await prisma.sampleIssue.findFirst({
+      where: {
+        id: req.params.id,
+        user: { companyId: req.auth!.companyId },
+      },
+      include: { _count: { select: { distributions: true } } },
+    });
+    if (!issue) return res.status(404).json({ error: 'Issue not found' });
+
+    if (issue._count.distributions > 0) {
+      return res.status(409).json({
+        error: `Can't delete — ${issue._count.distributions} distribution(s) already recorded against this issue. Edit the quantity instead.`,
+      });
+    }
+
+    await prisma.sampleIssue.delete({ where: { id: issue.id } });
+    res.json({ deleted: 'hard' });
+  },
+);
 
 // ───────── Distribution (MR records giving to doctor) ─────────
 

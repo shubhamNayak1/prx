@@ -23,6 +23,10 @@ export type SampleIssue = {
   userId: string;
   quantity: number;
   issuedAt: string;
+  // Backend fills these on GET /issues so the admin can see how much of the
+  // issued stock has already been handed out.
+  distributed?: number;
+  remaining?: number;
   product?: SampleProduct;
   user?: { id: string; name: string };
 };
@@ -103,6 +107,10 @@ export const samplesApi = {
     ),
   issue: (input: SampleIssueInput) =>
     api.post<{ issue: SampleIssue }>("/api/samples/issues", input),
+  updateIssue: (id: string, quantity: number) =>
+    api.patch<{ issue: SampleIssue }>(`/api/samples/issues/${id}`, { quantity }),
+  deleteIssue: (id: string) =>
+    api.del<{ deleted: "hard" }>(`/api/samples/issues/${id}`),
   balance: () => api.get<{ balance: SampleBalanceRow[] }>("/api/samples/balance"),
   distribute: (input: SampleDistributionInput) =>
     api.post<{ distribution: unknown }>("/api/samples/distributions", input),

@@ -10,6 +10,7 @@ import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import {
   SampleBalanceRow,
+  SampleIssue,
   SampleProduct,
   samplesApi,
 } from "@/lib/samples";
@@ -17,6 +18,7 @@ import { User, usersApi } from "@/lib/users";
 import { NewProductSheet } from "./NewProductSheet";
 import { EditProductSheet } from "./EditProductSheet";
 import { IssueStockSheet } from "./IssueStockSheet";
+import { EditIssueSheet } from "./EditIssueSheet";
 
 type Tab = "balance" | "catalog" | "issue";
 
@@ -26,12 +28,14 @@ export default function SamplesPage() {
   const [tab, setTab] = useState<Tab>("balance");
   const [balance, setBalance] = useState<SampleBalanceRow[]>([]);
   const [products, setProducts] = useState<SampleProduct[]>([]);
+  const [issues, setIssues] = useState<SampleIssue[]>([]);
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [productSheet, setProductSheet] = useState(false);
   const [editProduct, setEditProduct] = useState<SampleProduct | null>(null);
   const [issueSheet, setIssueSheet] = useState(false);
+  const [editIssue, setEditIssue] = useState<SampleIssue | null>(null);
 
   useEffect(() => {
     const u = auth.getUser();
@@ -55,6 +59,7 @@ export default function SamplesPage() {
         promises.push(usersApi.list().then(({ users }) =>
           setUsers(users.filter((u) => u.isActive && u.role === "FIELD_PERSON")),
         ));
+        promises.push(samplesApi.issues().then((r) => setIssues(r.issues)));
       }
       await Promise.all(promises);
     } catch (e) {
@@ -140,7 +145,10 @@ export default function SamplesPage() {
           <IssueTab
             issuedProducts={products.filter((p) => p.isActive)}
             reps={users}
+            issues={issues}
+            canEdit={me.role === "ADMIN"}
             onIssueClick={() => setIssueSheet(true)}
+            onEdit={setEditIssue}
           />
         )}
       </div>
@@ -182,6 +190,13 @@ export default function SamplesPage() {
           reps={users}
           onClose={() => setIssueSheet(false)}
           onSaved={() => { setIssueSheet(false); reload(); }}
+        />
+      )}
+      {editIssue && (
+        <EditIssueSheet
+          issue={editIssue}
+          onClose={() => setEditIssue(null)}
+          onSaved={() => { setEditIssue(null); reload(); }}
         />
       )}
     </PhoneShell>
@@ -282,23 +297,21 @@ function CatalogTab({ products, canEdit, onEdit }: {
   );
 }
 
-function IssueTab({ issuedProducts, reps, onIssueClick }: {
+function IssueTab({ issuedProducts, reps, issues, canEdit, onIssueClick, onEdit }: {
   issuedProducts: SampleProduct[];
   reps: User[];
+  issues: SampleIssue[];
+  canEdit: boolean;
   onIssueClick: () => void;
+  onEdit: (i: SampleIssue) => void;
 }) {
+  const outstanding = issues.filter((i) => (i.remaining ?? i.quantity) > 0);
   return (
     <div className="flex flex-col gap-3">
-      <div className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
-        <h2 className="text-sm font-semibold">Issue stock to a rep</h2>
-        <p className="text-xs text-[color:var(--on-surface-variant)] mt-1">
-          Pick a product and the rep who should carry it.
-          Reps give out from this stock on each visit.
-        </p>
-      </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Outstanding" value={String(outstanding.length)} />
         <Stat label="Products" value={String(issuedProducts.length)} />
-        <Stat label="Field reps" value={String(reps.length)} />
+        <Stat label="Reps" value={String(reps.length)} />
       </div>
       <button
         onClick={onIssueClick}
@@ -306,6 +319,54 @@ function IssueTab({ issuedProducts, reps, onIssueClick }: {
       >
         + Issue stock
       </button>
+
+      {issues.length === 0 ? (
+        <div className="rounded-2xl bg-[color:var(--surface)] p-5 text-center shadow-sm">
+          <p className="text-sm font-medium">No stock issued yet</p>
+          <p className="text-xs text-[color:var(--on-surface-variant)] mt-1">
+            Pick a product and a rep to carry it. The rep will give from this stock on visits.
+          </p>
+        </div>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {issues.map((i) => {
+            const dist = i.distributed ?? 0;
+            const rem = i.remaining ?? i.quantity - dist;
+            const pctGiven = i.quantity > 0 ? Math.round((dist / i.quantity) * 100) : 0;
+            const empty = rem === 0;
+            const Row = canEdit ? "button" as const : "div" as const;
+            return (
+              <Row
+                key={i.id}
+                onClick={canEdit ? () => onEdit(i) : undefined}
+                className="text-left bg-[color:var(--surface)] rounded-2xl p-3 shadow-sm flex gap-3 items-center"
+                style={{ opacity: empty ? 0.7 : 1 }}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-semibold truncate">{i.product?.name ?? "Product"}</p>
+                    <p className="text-[11px] text-[color:var(--on-surface-variant)] shrink-0">
+                      {new Date(i.issuedAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
+                    </p>
+                  </div>
+                  <p className="text-xs text-[color:var(--on-surface-variant)]">
+                    {i.user?.name ?? "—"} · {dist}/{i.quantity} given ({pctGiven}%)
+                  </p>
+                  <div className="h-1 bg-[color:var(--surface-variant)] rounded-full mt-1.5 overflow-hidden">
+                    <div
+                      className="h-full"
+                      style={{ width: `${pctGiven}%`, background: empty ? "var(--on-surface-variant)" : "var(--primary)" }}
+                    />
+                  </div>
+                </div>
+                {canEdit && (
+                  <span className="text-[color:var(--on-surface-variant)] shrink-0">›</span>
+                )}
+              </Row>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
