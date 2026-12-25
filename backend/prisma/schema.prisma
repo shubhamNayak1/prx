@@ -26,6 +26,7 @@ model Company {
   edetailDecks   EdetailDeck[]
   expensePolicies ExpensePolicy[]
   products       Product[]
+  orders         Order[]
   subscription   Subscription?
 }
 
@@ -155,6 +156,7 @@ model User {
   sampleDistributions SampleDistribution[]
   rcpaEntries         RcpaEntry[]
   notifications       Notification[]
+  orders              Order[]
 
   @@index([companyId])
   @@index([managerId])
@@ -206,6 +208,7 @@ model Client {
   rcpaEntries RcpaEntry[]
   tourEntries TourPlanEntry[]
   beatEntries BeatPlanEntry[]
+  orders      Order[]
 
   @@index([companyId, type])
   @@index([companyId, segment])
@@ -500,6 +503,59 @@ model EdetailSlide {
   imageUrl String      // S3 / CDN URL — Android caches for offline use
 }
 
+// ───────────────────────── Orders (primary / secondary booking) ─────────────────────────
+// FieldPerson places an order at a CHEMIST or STOCKIST during (or outside) a
+// visit. Total is stored in paise to avoid float drift; snapshot the product
+// MRP at order time so a later price change doesn't rewrite history.
+
+enum OrderStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+  DELIVERED
+}
+
+model Order {
+  id           String      @id @default(cuid())
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id])
+  userId       String      // FP who booked it
+  user         User        @relation(fields: [userId], references: [id])
+  clientId     String      // chemist / stockist
+  client       Client      @relation(fields: [clientId], references: [id])
+  orderDate    DateTime    @db.Date
+  status       OrderStatus @default(DRAFT)
+  approvedBy   String?
+  deliveredAt  DateTime?
+  totalPaise   Int         @default(0)
+  notes        String?
+  actionLat    Float?
+  actionLng    Float?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  items OrderItem[]
+
+  @@index([companyId, status])
+  @@index([userId, orderDate])
+  @@index([clientId, orderDate])
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  quantity       Int
+  unitPricePaise Int      // MRP snapshot at the time the order was booked
+  lineTotalPaise Int      // quantity * unitPricePaise, denormalised for list queries
+
+  @@index([orderId])
+  @@index([productId])
+}
+
 // ───────────────────────── Product catalog (detail-aiding + order booking) ─────────────────────────
 
 model Product {
@@ -519,6 +575,8 @@ model Product {
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  orderItems OrderItem[]
 
   @@unique([companyId, sku])
   @@index([companyId, isActive])
