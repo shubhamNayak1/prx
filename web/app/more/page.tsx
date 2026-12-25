@@ -79,6 +79,19 @@ export default function MorePage() {
                 </button>
               </li>
             )}
+            <li>
+              <button
+                onClick={() => router.push("/rcpa")}
+                className="w-full text-left px-4 py-3"
+              >
+                <p className="text-sm font-medium">RCPA audits</p>
+                <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                  {user.role === "FIELD_PERSON"
+                    ? "Chemist prescription audits you've filed"
+                    : "What your team is hearing at the chemist counter"}
+                </p>
+              </button>
+            </li>
             <LinkRow label="Help & support" sub="Ask your admin or email itssnayak@gmail.com" />
             <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
           </ul>

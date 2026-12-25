@@ -526,6 +526,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "My report", initial: "R", href: "/reports" },
       { label: "Samples", initial: "S", href: "/samples" },
       { label: "Joint work", initial: "J", href: "/joint-work" },
+      { label: "RCPA", initial: "%", href: "/rcpa" },
     ];
   }
   if (role === "ADMIN") {

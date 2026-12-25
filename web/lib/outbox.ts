@@ -26,7 +26,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
 const STORAGE_KEY = "bfp.outbox.v1";
 const RETRY_INTERVAL_MS = 20_000;
 
-export type OutboxKind = "attendance.punchIn" | "attendance.punchOut" | "visit.create" | "expense.create";
+export type OutboxKind = "attendance.punchIn" | "attendance.punchOut" | "visit.create" | "expense.create" | "rcpa.create";
 
 export type OutboxItem = {
   id: string;             // local cuid-ish; the rep sees this as "pending-abc123"
