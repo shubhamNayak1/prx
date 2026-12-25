@@ -8,7 +8,7 @@ import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
 import * as outbox from "@/lib/outbox";
 import { navForRole as sharedNavForRole } from "@/lib/nav";
-import { reportsApi, RoleSummary, VisitsTrendPoint } from "@/lib/reports";
+import { reportsApi, RoleSummary, TeamEntry, VisitsTrendPoint } from "@/lib/reports";
 import { tourPlansApi, TourPlan } from "@/lib/approvals";
 import { localDateISO } from "@/lib/attendance";
 import { ApiError } from "@/lib/api";
@@ -17,6 +17,7 @@ export default function HomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [kpis, setKpis] = useState<RoleSummary["kpis"] | null>(null);
+  const [team, setTeam] = useState<TeamEntry[]>([]);
   const [trend, setTrend] = useState<VisitsTrendPoint[]>([]);
   const [todaysPlan, setTodaysPlan] = useState<TourPlan | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +41,7 @@ export default function HomePage() {
           : Promise.resolve({ plans: [] as TourPlan[] }),
       ]);
       setKpis(sum.kpis);
+      setTeam(sum.team);
       setTrend(tr.trend);
       setTodaysPlan(plan.plans[0] ?? null);
     } catch (e) {
@@ -95,6 +97,22 @@ export default function HomePage() {
             )}
 
             <KpiGrid kpis={kpis} role={role} />
+
+            {role !== "FIELD_PERSON" && (
+              <TopPerformers
+                team={team}
+                role={role}
+                onDrill={(id) => router.push(`/team?focus=${id}`)}
+              />
+            )}
+
+            {role !== "FIELD_PERSON" && (
+              <ApprovalsBreakdown
+                pendingExpenses={kpis.pendingExpensesCount}
+                pendingPlans={kpis.pendingTourPlans}
+                router={router}
+              />
+            )}
 
             <TrendChart points={trend} />
           </>
@@ -261,6 +279,130 @@ function tilesForRole(
     { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: `₹${fmtNum(k.pendingExpensesAmount)} pending` },
     { label: "Team size", value: String(k.totalUsers), sub: `${k.totalReps} field reps` },
   ];
+}
+
+function TopPerformers({
+  team, role, onDrill,
+}: {
+  team: TeamEntry[];
+  role: AuthUser["role"];
+  onDrill: (id: string) => void;
+}) {
+  const top = useMemo(
+    () => team.slice().sort((a, b) => b.monthVisits - a.monthVisits).slice(0, 5),
+    [team],
+  );
+  if (top.length === 0) {
+    return (
+      <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+        <h3 className="text-sm font-semibold">Top performers this month</h3>
+        <p className="text-xs text-[color:var(--on-surface-variant)] mt-2">
+          No team data yet. Once your reps log visits they'll appear here.
+        </p>
+      </section>
+    );
+  }
+  const max = Math.max(1, ...top.map((t) => t.monthVisits));
+  const title = role === "ADMIN"
+    ? "Top managers this month"
+    : top[0]?.role === "FIELD_PERSON"
+      ? "Top reps this month"
+      : "Top performers this month";
+
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <ul className="mt-2 flex flex-col gap-2">
+        {top.map((t, i) => {
+          const pct = Math.round((t.monthVisits / max) * 100);
+          return (
+            <li key={t.id}>
+              <button
+                onClick={() => onDrill(t.id)}
+                className="w-full text-left flex items-center gap-3 py-1.5"
+              >
+                <div className="w-6 h-6 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-[10px] font-semibold flex items-center justify-center shrink-0">
+                  {i + 1}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between items-baseline">
+                    <p className="text-xs font-medium truncate">{t.name}</p>
+                    <p className="text-[10px] text-[color:var(--on-surface-variant)] shrink-0 ml-2">
+                      {t.monthVisits} visits · {t.attainmentPct}%
+                    </p>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[color:var(--primary)]"
+                      style={{ width: `${Math.max(2, pct)}%` }}
+                    />
+                  </div>
+                </div>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function ApprovalsBreakdown({
+  pendingExpenses, pendingPlans, router,
+}: {
+  pendingExpenses: number;
+  pendingPlans: number;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const total = pendingExpenses + pendingPlans;
+  const expensesPct = total > 0 ? (pendingExpenses / total) * 100 : 0;
+  const plansPct = total > 0 ? (pendingPlans / total) * 100 : 0;
+
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+      <div className="flex justify-between items-baseline">
+        <h3 className="text-sm font-semibold">Approvals breakdown</h3>
+        <button
+          onClick={() => router.push("/approvals")}
+          className="text-xs text-[color:var(--primary)] font-medium"
+        >
+          Review →
+        </button>
+      </div>
+      {total === 0 ? (
+        <p className="text-xs text-[color:var(--on-surface-variant)] mt-2">
+          Nothing waiting. You're all caught up.
+        </p>
+      ) : (
+        <>
+          <div className="mt-3 h-3 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden flex">
+            <div
+              className="h-full"
+              style={{ width: `${expensesPct}%`, background: "#2563eb" }}
+              title={`Expenses: ${pendingExpenses}`}
+            />
+            <div
+              className="h-full"
+              style={{ width: `${plansPct}%`, background: "#d97706" }}
+              title={`Tour plans: ${pendingPlans}`}
+            />
+          </div>
+          <div className="mt-2 flex gap-4 text-[11px]">
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ background: "#2563eb" }} />
+              <span className="text-[color:var(--on-surface-variant)]">Expenses</span>
+              <span className="font-medium">{pendingExpenses}</span>
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full" style={{ background: "#d97706" }} />
+              <span className="text-[color:var(--on-surface-variant)]">Tour plans</span>
+              <span className="font-medium">{pendingPlans}</span>
+            </span>
+          </div>
+        </>
+      )}
+    </section>
+  );
 }
 
 function TrendChart({ points }: { points: VisitsTrendPoint[] }) {
