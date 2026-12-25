@@ -146,6 +146,10 @@ model User {
   manager      User?    @relation("Hierarchy", fields: [managerId], references: [id])
   reports      User[]   @relation("Hierarchy")
   isActive     Boolean  @default(true)
+  // Null until the user clicks the verification link we send after signup.
+  // Admin-created users and Google sign-in users bypass this: an admin
+  // vouches for the former, Google verifies the email for the latter.
+  emailVerifiedAt DateTime?
   createdAt    DateTime @default(now())
 
   attendance          Attendance[]
@@ -161,6 +165,7 @@ model User {
   orders              Order[]
   monthlyTargets      MonthlyTarget[]
   passwordResets      PasswordResetToken[]
+  emailVerifications  EmailVerificationToken[]
 
   @@index([companyId])
   @@index([managerId])
@@ -171,6 +176,22 @@ model User {
 // bcrypt of the opaque secret we send in the email, so a DB leak doesn't
 // hand out reset links.
 model PasswordResetToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  tokenHash  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// ───────────────────────── Email verification ─────────────────────────
+// Single-use time-limited token for the post-signup verification link.
+// Same shape as PasswordResetToken; keeping them separate so one can be
+// rate-limited or expired on its own policy.
+model EmailVerificationToken {
   id         String    @id @default(cuid())
   userId     String
   user       User      @relation(fields: [userId], references: [id])

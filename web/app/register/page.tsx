@@ -49,8 +49,11 @@ export default function RegisterPage() {
                 <span className="font-semibold text-[color:var(--on-surface)]">{done.companyName}</span> is registered.
               </p>
               <p className="text-sm text-[color:var(--on-surface-variant)] mt-3">
-                Sign in with Google using <span className="font-medium text-[color:var(--on-surface)]">{done.adminEmail}</span> to finish setup.
-                You get a 14-day trial — add your team from People once you're in.
+                We've sent a verification link to <span className="font-medium text-[color:var(--on-surface)]">{done.adminEmail}</span>.
+                Click it within 24 hours — then sign in with Google using that email, or set a password via "Forgot password".
+              </p>
+              <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-3">
+                Not seeing it? Check spam, or use "Resend verification email" on the sign-in screen.
               </p>
             </div>
             <button

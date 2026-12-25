@@ -63,6 +63,10 @@ export const authApi = {
     api.post<{ ok: true }>("/api/auth/reset-password", { userId, token, newPassword }),
   change: (currentPassword: string, newPassword: string) =>
     api.post<{ ok: true }>("/api/auth/change-password", { currentPassword, newPassword }),
+  verifyEmail: (userId: string, token: string) =>
+    api.post<{ ok: true }>("/api/auth/verify-email", { userId, token }),
+  resendVerification: (email: string) =>
+    api.post<{ ok: true }>("/api/auth/resend-verification", { email }),
   registerCompany: (input: {
     companyName: string;
     adminName: string;

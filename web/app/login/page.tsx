@@ -17,6 +17,8 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"google" | "password">("google");
   const [pwEmail, setPwEmail] = useState("");
   const [pw, setPw] = useState("");
+  const [needsVerify, setNeedsVerify] = useState<string | null>(null);
+  const [resendDone, setResendDone] = useState(false);
 
   useEffect(() => {
     if (!CLIENT_ID) {
@@ -93,7 +95,7 @@ export default function LoginPage() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 if (!pwEmail.trim() || !pw) return;
-                setBusy(true); setError(null);
+                setBusy(true); setError(null); setNeedsVerify(null); setResendDone(false);
                 try {
                   const res = await (await import("@/lib/api")).authApi.login(pwEmail.trim().toLowerCase(), pw);
                   auth.set(res.token, {
@@ -101,7 +103,14 @@ export default function LoginPage() {
                     role: res.user.role as never, companyId: res.user.companyId,
                   });
                   router.replace("/home");
-                } catch (e2) { setError(messageFor(e2)); }
+                } catch (e2) {
+                  if (e2 instanceof ApiError) {
+                    const b = e2.body as { error?: string; email?: string } | null;
+                    if (b?.error === "VERIFY_EMAIL") {
+                      setNeedsVerify(b.email || pwEmail.trim().toLowerCase());
+                    } else { setError(messageFor(e2)); }
+                  } else { setError(messageFor(e2)); }
+                }
                 finally { setBusy(false); }
               }}
               className="w-full flex flex-col gap-3"
@@ -157,6 +166,32 @@ export default function LoginPage() {
           {error && (
             <div className="w-full rounded-md bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">
               {error}
+            </div>
+          )}
+
+          {needsVerify && (
+            <div className="w-full rounded-md bg-amber-50 border border-amber-200 text-amber-900 text-sm px-3 py-3 flex flex-col gap-2">
+              <p>
+                Verify <b>{needsVerify}</b> before signing in. Check your inbox for the verification link.
+              </p>
+              {resendDone ? (
+                <p className="text-xs text-amber-800">New link sent — check your inbox again.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await (await import("@/lib/api")).authApi.resendVerification(needsVerify);
+                      setResendDone(true);
+                    } catch { /* always 200 — ignore */ }
+                    finally { setBusy(false); }
+                  }}
+                  className="text-xs font-semibold underline self-start"
+                >
+                  Resend verification email
+                </button>
+              )}
             </div>
           )}
 

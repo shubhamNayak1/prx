@@ -96,6 +96,10 @@ router.post('/', requireRole(Role.ADMIN), enforceTrialUserCap, async (req, res) 
       grade: data.grade,
       employeeCode: data.employeeCode,
       managerId: data.managerId || null,
+      // Admin vouches for the user they just added, so skip the email
+      // verification gate. Self-serve signups go through /api/signup and
+      // land unverified until they click the link.
+      emailVerifiedAt: new Date(),
     },
     select: { id: true, name: true, email: true, role: true },
   });
