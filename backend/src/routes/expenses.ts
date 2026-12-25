@@ -4,6 +4,7 @@ import { Role, ExpenseType, ExpenseStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { dateOnly, idString, parseQuery } from '../lib/queryValidation';
+import { notify } from '../lib/notify';
 
 const router = Router();
 router.use(requireAuth);
@@ -46,6 +47,24 @@ router.post('/', async (req, res) => {
       actionLng: data.actionLng,
     },
   });
+
+  // Ping the submitter's direct manager so they see it in their bell.
+  const me = await prisma.user.findUnique({
+    where: { id: req.auth!.userId },
+    select: { name: true, managerId: true },
+  });
+  if (me?.managerId) {
+    void notify({
+      userId: me.managerId,
+      kind: 'EXPENSE_PENDING_REVIEW',
+      title: `New expense from ${me.name}`,
+      body: `₹${data.amount.toFixed(0)} · ${data.type}${data.category ? ` · ${data.category}` : ''}`,
+      link: '/approvals',
+      entityType: 'expense',
+      entityId: expense.id,
+    });
+  }
+
   res.status(201).json({ expense });
 });
 
@@ -117,6 +136,20 @@ router.patch('/:id/review', requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.RE
       remarks: parsed.data.remarks ?? expense.remarks,
     },
   });
+
+  // Tell the rep what happened to their claim.
+  const approved = parsed.data.status === 'APPROVED';
+  const dateLabel = new Date(expense.date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
+  void notify({
+    userId: expense.userId,
+    kind: approved ? 'EXPENSE_APPROVED' : 'EXPENSE_REJECTED',
+    title: approved ? 'Expense approved' : 'Expense rejected',
+    body: `₹${Number(expense.amount).toFixed(0)} · ${expense.type} · ${dateLabel}${parsed.data.remarks ? ` — "${parsed.data.remarks}"` : ''}`,
+    link: '/expenses',
+    entityType: 'expense',
+    entityId: expense.id,
+  });
+
   res.json({ expense: updated });
 });
 

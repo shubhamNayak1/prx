@@ -152,6 +152,7 @@ model User {
   sampleIssues        SampleIssue[]
   sampleDistributions SampleDistribution[]
   rcpaEntries         RcpaEntry[]
+  notifications       Notification[]
 
   @@index([companyId])
   @@index([managerId])
@@ -447,4 +448,34 @@ model RcpaEntry {
 
   @@index([userId, date])
   @@index([clientId])
+}
+
+// ───────────────────────── Notifications ─────────────────────────
+
+enum NotificationKind {
+  EXPENSE_APPROVED
+  EXPENSE_REJECTED
+  EXPENSE_PENDING_REVIEW
+  JOINT_WORK_PENDING_REVIEW
+  JOINT_WORK_APPROVED
+  JOINT_WORK_REJECTED
+  TOUR_PLAN_APPROVED
+  TOUR_PLAN_REJECTED
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  userId     String           // recipient
+  user       User             @relation(fields: [userId], references: [id])
+  kind       NotificationKind
+  title      String
+  body       String
+  link       String?          // in-app route, e.g. /expenses or /joint-work
+  entityType String?          // "expense" | "visit" | "tourPlan"
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([userId, readAt, createdAt])
+  @@index([userId, createdAt])
 }

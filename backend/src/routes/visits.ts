@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { idString, isoDateTime, parseQuery } from '../lib/queryValidation';
+import { notify } from '../lib/notify';
 
 const router = Router();
 router.use(requireAuth);
@@ -63,6 +64,24 @@ router.post('/', async (req, res) => {
       orderValue: data.orderValue ?? null,
     },
   });
+
+  // Ping the tagged joint-work manager so they can review the visit.
+  if (visit.isJointWork && visit.jointWithUserId) {
+    const [me, cli] = await Promise.all([
+      prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { name: true } }),
+      prisma.client.findUnique({ where: { id: client.id }, select: { name: true } }),
+    ]);
+    void notify({
+      userId: visit.jointWithUserId,
+      kind: 'JOINT_WORK_PENDING_REVIEW',
+      title: `${me?.name ?? 'A rep'} tagged you on a joint visit`,
+      body: `Visit to ${cli?.name ?? 'client'} is waiting for your review.`,
+      link: '/approvals',
+      entityType: 'visit',
+      entityId: visit.id,
+    });
+  }
+
   res.status(201).json({ visit });
 });
 
@@ -145,6 +164,22 @@ router.patch('/:id/joint-review', async (req, res) => {
     where: { id: visit.id },
     data: { jointWorkApproved: parsed.data.approved },
   });
+
+  // Tell the field rep how their joint-work entry landed.
+  const [mgr, cli] = await Promise.all([
+    prisma.user.findUnique({ where: { id: req.auth!.userId }, select: { name: true } }),
+    prisma.client.findUnique({ where: { id: visit.clientId }, select: { name: true } }),
+  ]);
+  void notify({
+    userId: visit.userId,
+    kind: parsed.data.approved ? 'JOINT_WORK_APPROVED' : 'JOINT_WORK_REJECTED',
+    title: parsed.data.approved ? 'Joint-work confirmed' : 'Joint-work rejected',
+    body: `${mgr?.name ?? 'Your manager'} reviewed your visit to ${cli?.name ?? 'client'}.`,
+    link: '/joint-work',
+    entityType: 'visit',
+    entityId: visit.id,
+  });
+
   res.json({ visit: updated });
 });
 

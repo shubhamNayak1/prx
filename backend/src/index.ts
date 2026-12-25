@@ -20,6 +20,7 @@ import billingRoutes from './routes/billing';
 import companyRoutes from './routes/company';
 import dcrDayRoutes from './routes/dcr-days';
 import reportRoutes from './routes/reports';
+import notificationRoutes from './routes/notifications';
 
 const app = express();
 
@@ -85,6 +86,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/company', companyRoutes);
 app.use('/api/dcr-days', dcrDayRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {
