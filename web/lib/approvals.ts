@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "./api";
+import { QueueResult, postOrQueue } from "./outbox";
 import { ClientType } from "./clients";
 
 /* ---------- tour plans ---------- */
@@ -118,8 +119,8 @@ export const expensesApi = {
     const s = qs.toString();
     return api.get<{ expenses: Expense[] }>(`/api/expenses${s ? `?${s}` : ""}`);
   },
-  create: (input: ExpenseInput) =>
-    api.post<{ expense: Expense }>("/api/expenses", input),
+  create: (input: ExpenseInput): Promise<QueueResult<{ expense: Expense }>> =>
+    postOrQueue("expense.create", "/api/expenses", input),
   review: (id: string, status: "APPROVED" | "REJECTED", remarks?: string) =>
     api.patch<{ expense: Expense }>(`/api/expenses/${id}/review`, { status, remarks }),
 };

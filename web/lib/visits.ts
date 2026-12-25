@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "./api";
+import { QueueResult, postOrQueue } from "./outbox";
 import { Client, ClientType } from "./clients";
 
 export type Visit = {
@@ -58,7 +59,8 @@ export const visitsApi = {
     const s = qs.toString();
     return api.get<{ visits: Visit[] }>(`/api/visits${s ? `?${s}` : ""}`);
   },
-  create: (input: VisitInput) => api.post<{ visit: Visit }>("/api/visits", input),
+  create: (input: VisitInput): Promise<QueueResult<{ visit: Visit }>> =>
+    postOrQueue("visit.create", "/api/visits", input),
 };
 
 // Capture a GPS fix with a 10-second timeout. Resolves `null` if denied or

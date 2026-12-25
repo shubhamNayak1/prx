@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import * as outbox from "@/lib/outbox";
 import { navForRole, roleLabel } from "@/lib/nav";
 
 const APP_VERSION = "0.8"; // Wave 9 — role guards + More
@@ -71,7 +72,7 @@ export default function MorePage() {
         </section>
 
         <button
-          onClick={() => { auth.clear(); router.replace("/login"); }}
+          onClick={() => { outbox.clear(); auth.clear(); router.replace("/login"); }}
           className="w-full rounded-2xl bg-red-50 text-red-700 font-semibold py-3 shadow-sm"
         >
           Sign out

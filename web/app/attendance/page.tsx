@@ -65,12 +65,13 @@ export default function AttendancePage() {
     try {
       const geo = await captureGeo();
       const nowIso = new Date().toISOString();
-      await attendanceApi.punchIn({
+      const r = await attendanceApi.punchIn({
         date: localDateISO(),
         at: nowIso,
         lat: geo?.lat,
         lng: geo?.lng,
       });
+      if (r.queued) setErr("Offline — punch-in queued. It'll send when you're back online.");
       await reload();
     } catch (e) {
       setErr(mapErr(e));
@@ -81,12 +82,13 @@ export default function AttendancePage() {
     setBusy(true); setErr(null);
     try {
       const geo = await captureGeo();
-      await attendanceApi.punchOut({
+      const r = await attendanceApi.punchOut({
         date: localDateISO(),
         at: new Date().toISOString(),
         lat: geo?.lat,
         lng: geo?.lng,
       });
+      if (r.queued) setErr("Offline — punch-out queued. It'll send when you're back online.");
       await reload();
     } catch (e) {
       setErr(mapErr(e));

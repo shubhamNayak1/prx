@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode } from "react";
+import { OfflineBanner } from "./OfflineBanner";
 
 /**
  * Mobile-mirroring container.
@@ -30,6 +31,7 @@ export function PhoneShell({
           overflow-hidden flex flex-col relative
         "
       >
+        <OfflineBanner />
         {topBar}
         <main className="flex-1 overflow-y-auto">{children}</main>
         {bottomNav}

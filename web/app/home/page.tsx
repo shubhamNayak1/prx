@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import * as outbox from "@/lib/outbox";
 import { navForRole as sharedNavForRole } from "@/lib/nav";
 
 export default function HomePage() {
@@ -34,7 +35,7 @@ export default function HomePage() {
           subtitle={roleLabel(role)}
           trailing={
             <button
-              onClick={() => { auth.clear(); router.replace("/login"); }}
+              onClick={() => { outbox.clear(); auth.clear(); router.replace("/login"); }}
               className="text-xs text-[color:var(--primary)] font-medium"
             >
               Sign out

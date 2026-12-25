@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { QueueResult, postOrQueue } from "./outbox";
 
 export type Attendance = {
   id: string;
@@ -21,14 +22,14 @@ export type PunchInput = {
   photo?: string;
 };
 
+type PunchInResult = QueueResult<{ attendance: Attendance; alreadyPunchedIn?: boolean }>;
+type PunchOutResult = QueueResult<{ attendance: Attendance }>;
+
 export const attendanceApi = {
-  punchIn: (input: PunchInput) =>
-    api.post<{ attendance: Attendance; alreadyPunchedIn?: boolean }>(
-      "/api/attendance/punch-in",
-      input,
-    ),
-  punchOut: (input: PunchInput) =>
-    api.post<{ attendance: Attendance }>("/api/attendance/punch-out", input),
+  punchIn: (input: PunchInput): Promise<PunchInResult> =>
+    postOrQueue("attendance.punchIn", "/api/attendance/punch-in", input),
+  punchOut: (input: PunchInput): Promise<PunchOutResult> =>
+    postOrQueue("attendance.punchOut", "/api/attendance/punch-out", input),
   today: (date?: string) =>
     api.get<{ sessions: Attendance[] }>(
       `/api/attendance/today${date ? `?date=${date}` : ""}`,

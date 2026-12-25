@@ -20,7 +20,7 @@ const ACTUAL_CATEGORIES = [
 
 export function NewExpenseSheet({ onClose, onSaved }: {
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (queued?: boolean) => void;
 }) {
   const [type, setType] = useState<ExpenseType>("TA");
   const [date, setDate] = useState(localDateISO());
@@ -98,8 +98,8 @@ export function NewExpenseSheet({ onClose, onSaved }: {
       } else if (type === "ACTUAL") {
         body.category = category;
       }
-      await expensesApi.create(body);
-      onSaved();
+      const r = await expensesApi.create(body);
+      onSaved(r.queued);
     } catch (e) {
       setErr(mapErr(e));
     } finally { setBusy(false); }

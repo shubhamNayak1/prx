@@ -226,7 +226,7 @@ function VisitCaptureForm({
       setGeoInfo(
         geoIn ? `Location captured (${geoIn.lat.toFixed(4)}, ${geoIn.lng.toFixed(4)})` : "No location (permission blocked)"
       );
-      const { visit } = await visitsApi.create({
+      const result = await visitsApi.create({
         clientId: client.id,
         checkInAt,
         checkInLat: geoIn?.lat,
@@ -246,17 +246,30 @@ function VisitCaptureForm({
         jointWithUserId: isJoint ? jointWithUserId || undefined : undefined,
       });
 
-      // Record sample distributions attached to the visit. These happen after
-      // the visit is created so each row can link back to visit.id. A failure
-      // here is surfaced but the visit itself is already saved.
       const toGive = Object.entries(sampleGiven)
         .map(([issueId, q]) => ({ issueId, q: Number(q) }))
         .filter(({ q }) => Number.isInteger(q) && q > 0);
+
+      if (result.queued) {
+        // Offline path: the visit is in the outbox. We can't post
+        // distributions because they need a server-side visit id. Tell the
+        // rep and let them re-log the samples once the visit syncs.
+        if (toGive.length > 0) {
+          setErr("Offline — visit queued. Sample give-outs can't be queued yet, so add them again once the visit has synced.");
+        } else {
+          setErr("Offline — visit queued. It'll sync when you're back online.");
+        }
+        setBusy(false);
+        setTimeout(onDone, 1500);
+        return;
+      }
+
+      const visitId = result.data.visit.id;
       for (const { issueId, q } of toGive) {
         try {
           await samplesApi.distribute({
             sampleIssueId: issueId,
-            visitId: visit.id,
+            visitId,
             quantity: q,
             actionLat: geoIn?.lat,
             actionLng: geoIn?.lng,

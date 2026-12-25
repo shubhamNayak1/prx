@@ -106,7 +106,11 @@ export default function ExpensesPage() {
       {sheet && (
         <NewExpenseSheet
           onClose={() => setSheet(false)}
-          onSaved={() => { setSheet(false); reload(); }}
+          onSaved={(queued) => {
+            setSheet(false);
+            reload();
+            if (queued) setErr("Offline — claim queued. It'll send when you're back online.");
+          }}
         />
       )}
     </PhoneShell>
