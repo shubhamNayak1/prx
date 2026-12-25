@@ -1,0 +1,100 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { PhoneShell } from "@/components/PhoneShell";
+import { TopBar } from "@/components/TopBar";
+import { BottomNav } from "@/components/BottomNav";
+import { auth, AuthUser } from "@/lib/auth";
+import { navForRole, roleLabel } from "@/lib/nav";
+
+const APP_VERSION = "0.8"; // Wave 9 — role guards + More
+
+export default function MorePage() {
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    const u = auth.getUser();
+    if (!u) { router.replace("/login"); return; }
+    setUser(u);
+  }, [router]);
+
+  if (!user) return null;
+
+  const initials = user.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]!.toUpperCase())
+    .join("");
+
+  return (
+    <PhoneShell
+      topBar={<TopBar title="More" subtitle={roleLabel(user.role)} />}
+      bottomNav={<BottomNav items={navForRole(user.role)} />}
+    >
+      <div className="p-4 flex flex-col gap-4 pb-20">
+        <section className="rounded-2xl bg-[color:var(--surface)] p-5 shadow-sm flex items-center gap-4">
+          <div className="w-14 h-14 rounded-2xl bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] flex items-center justify-center font-bold text-xl">
+            {initials || "?"}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-semibold truncate">{user.name}</p>
+            <p className="text-xs text-[color:var(--on-surface-variant)] truncate">{user.email}</p>
+            <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-[color:var(--primary)] bg-[color:var(--primary-container)] px-2 py-0.5 rounded-full mt-1">
+              {roleLabel(user.role)}
+            </span>
+          </div>
+        </section>
+
+        <section className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-[color:var(--on-surface-variant)] mb-2">
+            Account
+          </h3>
+          <dl className="text-sm divide-y divide-[color:var(--surface-variant)]">
+            <Row k="Name" v={user.name} />
+            <Row k="Email" v={user.email} />
+            <Row k="Role" v={roleLabel(user.role)} />
+            {user.companyId && <Row k="Company" v={user.companyId} />}
+          </dl>
+          <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-3">
+            To change any of these, ask your admin from the People screen.
+          </p>
+        </section>
+
+        <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm">
+          <ul className="divide-y divide-[color:var(--surface-variant)]">
+            <LinkRow label="Help & support" sub="Ask your admin or email itssnayak@gmail.com" />
+            <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
+          </ul>
+        </section>
+
+        <button
+          onClick={() => { auth.clear(); router.replace("/login"); }}
+          className="w-full rounded-2xl bg-red-50 text-red-700 font-semibold py-3 shadow-sm"
+        >
+          Sign out
+        </button>
+      </div>
+    </PhoneShell>
+  );
+}
+
+function Row({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex justify-between gap-3 py-1.5">
+      <dt className="text-[color:var(--on-surface-variant)]">{k}</dt>
+      <dd className="font-medium text-right truncate max-w-[60%]">{v}</dd>
+    </div>
+  );
+}
+
+function LinkRow({ label, sub }: { label: string; sub: string }) {
+  return (
+    <li className="px-4 py-3">
+      <p className="text-sm font-medium">{label}</p>
+      <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">{sub}</p>
+    </li>
+  );
+}

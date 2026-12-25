@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import {
   Expense,
@@ -26,6 +27,7 @@ export default function ExpensesPage() {
   useEffect(() => {
     const u = auth.getUser();
     if (!u) { router.replace("/login"); return; }
+    if (u.role !== "FIELD_PERSON") { router.replace("/home"); return; }
     setMe(u);
   }, [router]);
 
@@ -169,19 +171,5 @@ function mapErr(e: unknown): string {
 }
 
 function navFor(role: AuthUser["role"]) {
-  const dot = <span className="inline-block w-2 h-2 rounded-full bg-current" />;
-  if (role === "FIELD_PERSON") {
-    return [
-      { href: "/home", label: "Home", icon: dot },
-      { href: "/clients", label: "Clients", icon: dot },
-      { href: "/visits", label: "Visits", icon: dot },
-      { href: "/dcr", label: "DCR", icon: dot },
-    ];
-  }
-  return [
-    { href: "/home", label: "Home", icon: dot },
-    { href: "/approvals", label: "Approvals", icon: dot },
-    { href: "/team", label: "Team", icon: dot },
-    { href: "/clients", label: "Clients", icon: dot },
-  ];
+  return navForRole(role);
 }

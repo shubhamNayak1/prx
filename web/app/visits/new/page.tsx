@@ -36,6 +36,7 @@ function NewVisitInner() {
   useEffect(() => {
     const u = auth.getUser();
     if (!u) { router.replace("/login"); return; }
+    if (u.role !== "FIELD_PERSON") { router.replace("/home"); return; }
     setMe(u);
   }, [router]);
 

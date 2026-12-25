@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import {
   RoleSummary,
@@ -284,19 +285,5 @@ function mapErr(e: unknown): string {
 }
 
 function navFor(role: AuthUser["role"]) {
-  const dot = <span className="inline-block w-2 h-2 rounded-full bg-current" />;
-  if (role === "ADMIN") {
-    return [
-      { href: "/home", label: "Home", icon: dot },
-      { href: "/people", label: "People", icon: dot },
-      { href: "/approvals", label: "Approvals", icon: dot },
-      { href: "/team", label: "Team", icon: dot },
-    ];
-  }
-  return [
-    { href: "/home", label: "Home", icon: dot },
-    { href: "/approvals", label: "Approvals", icon: dot },
-    { href: "/team", label: "Team", icon: dot },
-    { href: "/clients", label: "Clients", icon: dot },
-  ];
+  return navForRole(role);
 }

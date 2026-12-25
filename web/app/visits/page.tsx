@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import { Visit, visitsApi } from "@/lib/visits";
 import { CLIENT_TYPE_SHORT } from "@/lib/clients";
@@ -157,19 +158,5 @@ function mapErr(e: unknown): string {
 }
 
 function navFor(role: AuthUser["role"]): NavItem[] {
-  const dot = <span className="inline-block w-2 h-2 rounded-full bg-current" />;
-  if (role === "ADMIN") {
-    return [
-      { href: "/home", label: "Home", icon: dot },
-      { href: "/people", label: "People", icon: dot },
-      { href: "/clients", label: "Clients", icon: dot },
-      { href: "/home", label: "More", icon: dot },
-    ];
-  }
-  return [
-    { href: "/home", label: "Home", icon: dot },
-    { href: "/clients", label: "Clients", icon: dot },
-    { href: "/visits", label: "Visits", icon: dot },
-    { href: "/dcr", label: "DCR", icon: dot },
-  ];
+  return navForRole(role);
 }

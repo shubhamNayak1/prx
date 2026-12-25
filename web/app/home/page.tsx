@@ -6,6 +6,7 @@ import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
 import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
+import { navForRole as sharedNavForRole } from "@/lib/nav";
 
 export default function HomePage() {
   const router = useRouter();
@@ -113,29 +114,7 @@ function roleLabel(r: AuthUser["role"]) {
 }
 
 function navForRole(role: AuthUser["role"]): NavItem[] {
-  if (role === "FIELD_PERSON") {
-    return [
-      { href: "/home", label: "Home", icon: <Dot /> },
-      { href: "/clients", label: "Clients", icon: <Dot /> },
-      { href: "/visits", label: "Visits", icon: <Dot /> },
-      { href: "/dcr", label: "DCR", icon: <Dot /> },
-    ];
-  }
-  if (role === "ADMIN") {
-    return [
-      { href: "/home", label: "Home", icon: <Dot /> },
-      { href: "/people", label: "People", icon: <Dot /> },
-      { href: "/approvals", label: "Approvals", icon: <Dot /> },
-      { href: "/team", label: "Team", icon: <Dot /> },
-    ];
-  }
-  // SM / RM
-  return [
-    { href: "/home", label: "Home", icon: <Dot /> },
-    { href: "/approvals", label: "Approvals", icon: <Dot /> },
-    { href: "/team", label: "Team", icon: <Dot /> },
-    { href: "/clients", label: "Clients", icon: <Dot /> },
-  ];
+  return sharedNavForRole(role);
 }
 
 function Dot() {
