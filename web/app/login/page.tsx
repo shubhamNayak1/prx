@@ -95,9 +95,22 @@ export default function LoginPage() {
             </div>
           )}
 
-          <p className="mt-auto text-center text-xs text-[color:var(--on-surface-variant)]">
+          <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
             Access denied? Ask your admin to add your Google email in People.
           </p>
+
+          <div className="mt-auto pt-4 border-t border-[color:var(--outline)] w-full">
+            <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
+              New to Field Pharma?{" "}
+              <button
+                type="button"
+                onClick={() => router.push("/register")}
+                className="text-[color:var(--primary)] font-medium"
+              >
+                Register your company
+              </button>
+            </p>
+          </div>
         </div>
       </div>
     </PhoneShell>

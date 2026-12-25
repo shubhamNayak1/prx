@@ -55,4 +55,15 @@ export type SignedInUser = {
 export const authApi = {
   google: (idToken: string) =>
     api.post<{ token: string; user: SignedInUser }>("/api/auth/google", { idToken }),
+  registerCompany: (input: {
+    companyName: string;
+    adminName: string;
+    adminEmail: string;
+    gstin?: string;
+  }) =>
+    api.post<{
+      company: { id: string; name: string };
+      admin: { id: string; email: string; name: string; role: string };
+      next: string;
+    }>("/api/signup", input),
 };
