@@ -108,4 +108,6 @@ export const samplesApi = {
     api.post<{ distribution: unknown }>("/api/samples/distributions", input),
   report: (month: string) =>
     api.get<SamplesReport>(`/api/samples/report?month=${encodeURIComponent(month)}`),
+  reportCsvUrl: (month: string) =>
+    `/api/samples/report.csv?month=${encodeURIComponent(month)}`,
 };

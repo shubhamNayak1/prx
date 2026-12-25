@@ -20,6 +20,7 @@ export default function SamplesReportPage() {
   const [tab, setTab] = useState<Tab>("rep");
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
     const u = auth.getUser();
@@ -39,6 +40,29 @@ export default function SamplesReportPage() {
   }, [month]);
 
   useEffect(() => { if (me) reload(); }, [me, reload]);
+
+  const downloadCsv = useCallback(async () => {
+    setDownloading(true); setErr(null);
+    try {
+      const base = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+      const token = auth.getToken();
+      const res = await fetch(`${base}${samplesApi.reportCsvUrl(month)}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Export failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `samples-${month}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setErr(mapErr(e));
+    } finally { setDownloading(false); }
+  }, [month]);
 
   if (!me) return null;
 
@@ -72,6 +96,14 @@ export default function SamplesReportPage() {
             max={currentMonth()}
             className="flex-1 bg-transparent text-sm font-medium focus:outline-none"
           />
+          <button
+            onClick={downloadCsv}
+            disabled={downloading || !report || report.distributionCount === 0}
+            className="text-xs font-semibold text-[color:var(--primary)] disabled:opacity-40"
+            title="Download month as CSV"
+          >
+            {downloading ? "…" : "CSV ↓"}
+          </button>
         </section>
 
         {err && (

@@ -254,6 +254,103 @@ router.get(
   },
 );
 
+router.get(
+  '/report.csv',
+  requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONAL_MANAGER),
+  async (req, res) => {
+    const monthStr = (req.query.month as string | undefined) ?? '';
+    const match = /^(\d{4})-(\d{2})$/.exec(monthStr);
+    if (!match) return res.status(400).json({ error: 'month must be YYYY-MM' });
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const from = new Date(Date.UTC(year, month - 1, 1));
+    const to = new Date(Date.UTC(year, month, 1));
+
+    let userIds: string[] | null = null;
+    if (req.auth!.role !== Role.ADMIN) {
+      const all = await prisma.user.findMany({
+        where: { companyId: req.auth!.companyId },
+        select: { id: true, managerId: true },
+      });
+      const ids = new Set<string>();
+      const collect = (m: string) => {
+        for (const u of all) if (u.managerId === m) { ids.add(u.id); collect(u.id); }
+      };
+      collect(req.auth!.userId);
+      userIds = Array.from(ids);
+    }
+
+    const where: any = { distributedAt: { gte: from, lt: to } };
+    if (userIds) where.userId = { in: userIds };
+    else where.user = { companyId: req.auth!.companyId };
+
+    const rows = await prisma.sampleDistribution.findMany({
+      where,
+      orderBy: { distributedAt: 'asc' },
+      include: {
+        user: { select: { name: true, employeeCode: true } },
+        sampleIssue: {
+          select: {
+            product: { select: { name: true, unitType: true, isGift: true } },
+          },
+        },
+        visit: {
+          select: {
+            checkInAt: true,
+            client: { select: { name: true, type: true, city: true } },
+          },
+        },
+      },
+    });
+
+    const header = [
+      'Distributed at',
+      'Employee code',
+      'Rep',
+      'Product',
+      'Kind',
+      'Unit',
+      'Quantity',
+      'Client',
+      'Client type',
+      'City',
+      'Lat',
+      'Lng',
+    ];
+    const lines = [header.map(csvCell).join(',')];
+    for (const r of rows) {
+      lines.push([
+        r.distributedAt.toISOString(),
+        r.user.employeeCode ?? '',
+        r.user.name,
+        r.sampleIssue.product.name,
+        r.sampleIssue.product.isGift ? 'gift' : 'sample',
+        r.sampleIssue.product.unitType,
+        String(r.quantity),
+        r.visit?.client?.name ?? '',
+        r.visit?.client?.type ?? '',
+        r.visit?.client?.city ?? '',
+        r.actionLat != null ? String(r.actionLat) : '',
+        r.actionLng != null ? String(r.actionLng) : '',
+      ].map(csvCell).join(','));
+    }
+    const csv = lines.join('\r\n') + '\r\n';
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="samples-${monthStr}.csv"`,
+    );
+    res.send(csv);
+  },
+);
+
+function csvCell(v: string): string {
+  // Escape per RFC 4180: wrap in quotes if it contains comma, quote, or newline; double any quotes.
+  if (/[",\r\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
+  return v;
+}
+
 // ───────── Balance (MR's current stock) ─────────
 
 router.get('/balance', async (req, res) => {
