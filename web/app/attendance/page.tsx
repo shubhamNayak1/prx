@@ -17,6 +17,7 @@ import {
   minutesBetween,
 } from "@/lib/attendance";
 import { captureGeo } from "@/lib/visits";
+import { PhotoPicker } from "@/components/PhotoPicker";
 
 export default function AttendancePage() {
   const router = useRouter();
@@ -26,6 +27,7 @@ export default function AttendancePage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
+  const [photo, setPhoto] = useState<{ key: string; previewUrl: string } | null>(null);
 
   useEffect(() => {
     const u = auth.getUser();
@@ -69,8 +71,10 @@ export default function AttendancePage() {
         at: nowIso,
         lat: geo?.lat,
         lng: geo?.lng,
+        photoKey: photo?.key ?? null,
       });
       if (r.queued) setErr("Offline — punch-in queued. It'll send when you're back online.");
+      setPhoto(null);
       await reload();
     } catch (e) {
       setErr(mapErr(e));
@@ -86,8 +90,10 @@ export default function AttendancePage() {
         at: new Date().toISOString(),
         lat: geo?.lat,
         lng: geo?.lng,
+        photoKey: photo?.key ?? null,
       });
       if (r.queued) setErr("Offline — punch-out queued. It'll send when you're back online.");
+      setPhoto(null);
       await reload();
     } catch (e) {
       setErr(mapErr(e));
@@ -134,6 +140,12 @@ export default function AttendancePage() {
                 ? `${sessions.length} session${sessions.length === 1 ? "" : "s"} today`
                 : "No sessions yet today"}
           </p>
+          <div className="w-full">
+            <p className="text-[11px] font-medium text-[color:var(--on-surface-variant)] mb-1.5">
+              {open ? "Punch-out photo (optional)" : "Punch-in photo (optional)"}
+            </p>
+            <PhotoPicker value={photo} onChange={setPhoto} disabled={busy} />
+          </div>
           <button
             disabled={busy || loading}
             onClick={open ? doPunchOut : doPunchIn}
@@ -172,6 +184,24 @@ export default function AttendancePage() {
                     key={s.id}
                     className="rounded-2xl bg-[color:var(--surface)] shadow-sm px-4 py-3 flex items-center gap-3"
                   >
+                    <div className="flex gap-1 shrink-0">
+                      {s.punchInPhotoUrl && (
+                        <img
+                          src={s.punchInPhotoUrl}
+                          alt="Punch-in"
+                          className="w-10 h-10 rounded-lg object-cover"
+                          title="Punch-in photo"
+                        />
+                      )}
+                      {s.punchOutPhotoUrl && (
+                        <img
+                          src={s.punchOutPhotoUrl}
+                          alt="Punch-out"
+                          className="w-10 h-10 rounded-lg object-cover"
+                          title="Punch-out photo"
+                        />
+                      )}
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-medium">
                         {fmtTime(s.punchInAt)}

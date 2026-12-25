@@ -6,7 +6,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import {
   CYCLE_MONTHS,
-  TRIAL_REP_CAP,
+  TRIAL_USER_CAP,
   TRIAL_DAYS,
   DEFAULT_PRICE_PER_REP_PAISE,
   addDays,
@@ -35,7 +35,7 @@ router.get('/status', requireAuth, async (req, res) => {
       currentPeriodStart: sub.currentPeriodStart,
       currentPeriodEnd: sub.currentPeriodEnd,
       pricePerRepPaise: sub.pricePerRepPaise,
-      trialRepCap: sub.status === 'TRIAL' ? TRIAL_REP_CAP : null,
+      trialUserCap: sub.status === 'TRIAL' ? TRIAL_USER_CAP : null,
     },
   });
 });

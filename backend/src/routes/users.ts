@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
-import { enforceTrialRepCap } from '../middleware/subscription';
+import { enforceTrialUserCap } from '../middleware/subscription';
 import { canReportTo } from '../lib/roles';
 
 const router = Router();
@@ -59,7 +59,7 @@ const createUserSchema = z.object({
   managerId: z.string().optional().nullable(),
 });
 
-router.post('/', requireRole(Role.ADMIN), enforceTrialRepCap, async (req, res) => {
+router.post('/', requireRole(Role.ADMIN), enforceTrialUserCap, async (req, res) => {
   const parsed = createUserSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: 'Invalid input', details: parsed.error.flatten() });

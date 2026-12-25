@@ -1,7 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { Attendance } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
+import { belongsToCompany, s3Configured, signedGetUrl } from '../lib/s3';
 
 const router = Router();
 router.use(requireAuth);
@@ -11,7 +13,9 @@ const punchSchema = z.object({
   at: z.string().datetime(),
   lat: z.number().optional(),
   lng: z.number().optional(),
-  photo: z.string().url().optional(),
+  // S3 key under <companyId>/… — validated against the caller's companyId
+  // below so one tenant can't attach another's photo.
+  photoKey: z.string().max(256).optional().nullable(),
 });
 
 /** Create a new punch-in session. Refuses if there's an open session for
@@ -19,7 +23,10 @@ const punchSchema = z.object({
 router.post('/punch-in', async (req, res) => {
   const parsed = punchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
-  const { date, at, lat, lng, photo } = parsed.data;
+  const { date, at, lat, lng, photoKey } = parsed.data;
+  if (photoKey && !belongsToCompany(photoKey, req.auth!.companyId)) {
+    return res.status(400).json({ error: 'Invalid photoKey' });
+  }
   const dateObj = new Date(date);
 
   const open = await prisma.attendance.findFirst({
@@ -27,7 +34,7 @@ router.post('/punch-in', async (req, res) => {
     orderBy: { punchInAt: 'desc' },
   });
   if (open) {
-    return res.json({ attendance: open, alreadyPunchedIn: true });
+    return res.json({ attendance: await withPhotoUrls(open), alreadyPunchedIn: true });
   }
 
   const attendance = await prisma.attendance.create({
@@ -37,17 +44,20 @@ router.post('/punch-in', async (req, res) => {
       punchInAt: new Date(at),
       punchInLat: lat,
       punchInLng: lng,
-      punchInPhoto: photo,
+      punchInPhoto: photoKey ?? undefined,
     },
   });
-  res.json({ attendance });
+  res.json({ attendance: await withPhotoUrls(attendance) });
 });
 
 /** Close the latest open session for this user+date. */
 router.post('/punch-out', async (req, res) => {
   const parsed = punchSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
-  const { date, at, lat, lng } = parsed.data;
+  const { date, at, lat, lng, photoKey } = parsed.data;
+  if (photoKey && !belongsToCompany(photoKey, req.auth!.companyId)) {
+    return res.status(400).json({ error: 'Invalid photoKey' });
+  }
   const dateObj = new Date(date);
 
   const open = await prisma.attendance.findFirst({
@@ -64,9 +74,10 @@ router.post('/punch-out', async (req, res) => {
       punchOutAt: new Date(at),
       punchOutLat: lat,
       punchOutLng: lng,
+      punchOutPhoto: photoKey ?? undefined,
     },
   });
-  res.json({ attendance });
+  res.json({ attendance: await withPhotoUrls(attendance) });
 });
 
 /** Sessions for the signed-in user on a given day, newest first. Defaults
@@ -93,7 +104,7 @@ router.get('/today', async (req, res) => {
     where: { userId: req.auth!.userId, date: { gte: start, lt: end } },
     orderBy: { punchInAt: 'desc' },
   });
-  res.json({ sessions });
+  res.json({ sessions: await Promise.all(sessions.map(withPhotoUrls)) });
 });
 
 /**
@@ -124,8 +135,9 @@ router.get('/team-today', async (req, res) => {
     orderBy: { punchInAt: 'asc' },
   });
 
-  const byUser = new Map<string, typeof sessions>();
-  for (const s of sessions) {
+  const signedSessions = await Promise.all(sessions.map(withPhotoUrls));
+  const byUser = new Map<string, typeof signedSessions>();
+  for (const s of signedSessions) {
     const list = byUser.get(s.userId) ?? [];
     list.push(s);
     byUser.set(s.userId, list);
@@ -149,5 +161,22 @@ router.get('/team-today', async (req, res) => {
 
   res.json({ records });
 });
+
+// Adds presigned GET URLs for the row's photo keys. When S3 isn't
+// configured or the key already looks like a full URL (legacy data),
+// returns the original string as the URL so clients can still show it.
+async function withPhotoUrls(a: Attendance) {
+  const resolve = async (k: string | null) => {
+    if (!k) return null;
+    if (k.startsWith('http://') || k.startsWith('https://')) return k;
+    if (!s3Configured()) return null;
+    return signedGetUrl(k);
+  };
+  const [punchInPhotoUrl, punchOutPhotoUrl] = await Promise.all([
+    resolve(a.punchInPhoto),
+    resolve(a.punchOutPhoto),
+  ]);
+  return { ...a, punchInPhotoUrl, punchOutPhotoUrl };
+}
 
 export default router;

@@ -205,10 +205,13 @@ model Attendance {
   punchInLat   Float?
   punchInLng   Float?
   punchInPhoto String?
-  punchOutAt   DateTime?
-  punchOutLat  Float?
-  punchOutLng  Float?
-  createdAt    DateTime  @default(now())
+  punchOutAt    DateTime?
+  punchOutLat   Float?
+  punchOutLng   Float?
+  // S3 key of the proof-of-work photo. Shape: <companyId>/<YYYY>/<MM>/<uuid>.<ext>.
+  // Legacy rows may hold a plain URL string; new rows always hold an S3 key.
+  punchOutPhoto String?
+  createdAt     DateTime  @default(now())
 
   @@index([userId, date])
 }

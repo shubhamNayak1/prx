@@ -9,9 +9,12 @@ export type Attendance = {
   punchInLat: number | null;
   punchInLng: number | null;
   punchInPhoto: string | null;
+  punchInPhotoUrl: string | null;
   punchOutAt: string | null;
   punchOutLat: number | null;
   punchOutLng: number | null;
+  punchOutPhoto: string | null;
+  punchOutPhotoUrl: string | null;
 };
 
 export type PunchInput = {
@@ -19,7 +22,7 @@ export type PunchInput = {
   at: string;   // ISO
   lat?: number;
   lng?: number;
-  photo?: string;
+  photoKey?: string | null;
 };
 
 type PunchInResult = QueueResult<{ attendance: Attendance; alreadyPunchedIn?: boolean }>;

@@ -3,7 +3,10 @@ import { prisma } from './prisma';
 import { BILLABLE_ROLES } from './roles';
 
 export const TRIAL_DAYS = 7;
-export const TRIAL_REP_CAP = 5;
+// Max user accounts a tenant can create while on TRIAL. Counts every role
+// (admins, managers, field reps) — "accounts" in the sales sense, not
+// "billable seats". Enforced in middleware/subscription.ts.
+export const TRIAL_USER_CAP = 10;
 export const DEFAULT_PRICE_PER_REP_PAISE = 49900; // ₹499
 export const GST_PCT = 18;
 
