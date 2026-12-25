@@ -367,6 +367,7 @@ model SampleProduct {
   name      String
   unitType  String   @default("strip") // strip / bottle / packet
   isGift    Boolean  @default(false)
+  isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
 
   issues SampleIssue[]

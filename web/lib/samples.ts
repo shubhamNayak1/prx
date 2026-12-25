@@ -6,7 +6,15 @@ export type SampleProduct = {
   name: string;
   unitType: string;
   isGift: boolean;
+  isActive: boolean;
   createdAt: string;
+};
+
+export type SampleProductPatch = {
+  name?: string;
+  unitType?: string;
+  isGift?: boolean;
+  isActive?: boolean;
 };
 
 export type SampleIssue = {
@@ -79,9 +87,16 @@ export type SamplesReport = {
 };
 
 export const samplesApi = {
-  products: () => api.get<{ products: SampleProduct[] }>("/api/samples/products"),
+  products: (opts?: { includeRetired?: boolean }) =>
+    api.get<{ products: SampleProduct[] }>(
+      `/api/samples/products${opts?.includeRetired ? "?includeRetired=1" : ""}`,
+    ),
   createProduct: (input: SampleProductInput) =>
     api.post<{ product: SampleProduct }>("/api/samples/products", input),
+  updateProduct: (id: string, patch: SampleProductPatch) =>
+    api.patch<{ product: SampleProduct }>(`/api/samples/products/${id}`, patch),
+  deleteProduct: (id: string) =>
+    api.del<{ deleted: "hard" | "soft" }>(`/api/samples/products/${id}`),
   issues: (userId?: string) =>
     api.get<{ issues: SampleIssue[] }>(
       `/api/samples/issues${userId ? `?userId=${userId}` : ""}`,

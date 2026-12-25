@@ -15,6 +15,7 @@ import {
 } from "@/lib/samples";
 import { User, usersApi } from "@/lib/users";
 import { NewProductSheet } from "./NewProductSheet";
+import { EditProductSheet } from "./EditProductSheet";
 import { IssueStockSheet } from "./IssueStockSheet";
 
 type Tab = "balance" | "catalog" | "issue";
@@ -29,6 +30,7 @@ export default function SamplesPage() {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [productSheet, setProductSheet] = useState(false);
+  const [editProduct, setEditProduct] = useState<SampleProduct | null>(null);
   const [issueSheet, setIssueSheet] = useState(false);
 
   useEffect(() => {
@@ -43,7 +45,10 @@ export default function SamplesPage() {
     if (!me) return;
     setLoading(true); setErr(null);
     try {
-      const promises: Promise<unknown>[] = [samplesApi.products().then((r) => setProducts(r.products))];
+      const includeRetired = me.role === "ADMIN";
+      const promises: Promise<unknown>[] = [
+        samplesApi.products({ includeRetired }).then((r) => setProducts(r.products)),
+      ];
       if (me.role === "FIELD_PERSON") {
         promises.push(samplesApi.balance().then((r) => setBalance(r.balance)));
       } else {
@@ -129,10 +134,11 @@ export default function SamplesPage() {
           <CatalogTab
             products={products}
             canEdit={me.role === "ADMIN"}
+            onEdit={setEditProduct}
           />
         ) : (
           <IssueTab
-            issuedProducts={products}
+            issuedProducts={products.filter((p) => p.isActive)}
             reps={users}
             onIssueClick={() => setIssueSheet(true)}
           />
@@ -163,9 +169,16 @@ export default function SamplesPage() {
           onSaved={() => { setProductSheet(false); reload(); }}
         />
       )}
+      {editProduct && (
+        <EditProductSheet
+          product={editProduct}
+          onClose={() => setEditProduct(null)}
+          onSaved={() => { setEditProduct(null); reload(); }}
+        />
+      )}
       {issueSheet && (
         <IssueStockSheet
-          products={products}
+          products={products.filter((p) => p.isActive)}
           reps={users}
           onClose={() => setIssueSheet(false)}
           onSaved={() => { setIssueSheet(false); reload(); }}
@@ -221,7 +234,11 @@ function BalanceTab({ balance }: { balance: SampleBalanceRow[] }) {
   );
 }
 
-function CatalogTab({ products, canEdit }: { products: SampleProduct[]; canEdit: boolean }) {
+function CatalogTab({ products, canEdit, onEdit }: {
+  products: SampleProduct[];
+  canEdit: boolean;
+  onEdit: (p: SampleProduct) => void;
+}) {
   if (products.length === 0) {
     return (
       <div className="rounded-2xl bg-[color:var(--surface)] p-6 text-center text-sm text-[color:var(--on-surface-variant)]">
@@ -232,22 +249,35 @@ function CatalogTab({ products, canEdit }: { products: SampleProduct[]; canEdit:
   }
   return (
     <ul className="flex flex-col gap-2">
-      {products.map((p) => (
-        <li
-          key={p.id}
-          className="rounded-2xl bg-[color:var(--surface)] shadow-sm px-4 py-3 flex items-center gap-3"
-        >
-          <div className="w-10 h-10 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-xs font-semibold flex items-center justify-center shrink-0">
-            {p.isGift ? "GFT" : "SMP"}
+      {products.map((p) => {
+        const row = (
+          <div className="rounded-2xl bg-[color:var(--surface)] shadow-sm px-4 py-3 flex items-center gap-3 w-full">
+            <div className="w-10 h-10 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-xs font-semibold flex items-center justify-center shrink-0">
+              {p.isGift ? "GFT" : "SMP"}
+            </div>
+            <div className="min-w-0 flex-1 text-left">
+              <p className={`text-sm font-semibold truncate ${p.isActive ? "" : "line-through text-[color:var(--on-surface-variant)]"}`}>
+                {p.name}
+              </p>
+              <p className="text-[11px] text-[color:var(--on-surface-variant)]">
+                {p.unitType}
+                {p.isGift ? " · gift item" : ""}
+                {!p.isActive ? " · retired" : ""}
+              </p>
+            </div>
+            {canEdit && (
+              <span className="text-[color:var(--on-surface-variant)] text-xs">›</span>
+            )}
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold truncate">{p.name}</p>
-            <p className="text-[11px] text-[color:var(--on-surface-variant)]">
-              {p.unitType} {p.isGift ? "· gift item" : ""}
-            </p>
-          </div>
-        </li>
-      ))}
+        );
+        return (
+          <li key={p.id}>
+            {canEdit ? (
+              <button onClick={() => onEdit(p)} className="w-full">{row}</button>
+            ) : row}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -305,7 +335,10 @@ function subtitleFor(
     const kinds = balance.length;
     return kinds === 0 ? "No stock yet" : `${remaining} units across ${kinds} product${kinds === 1 ? "" : "s"}`;
   }
-  return `${products.length} product${products.length === 1 ? "" : "s"} in catalog`;
+  const active = products.filter((p) => p.isActive).length;
+  const retired = products.length - active;
+  const base = `${active} product${active === 1 ? "" : "s"} in catalog`;
+  return retired > 0 ? `${base} · ${retired} retired` : base;
 }
 
 function mapErr(e: unknown): string {

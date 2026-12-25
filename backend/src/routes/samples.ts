@@ -10,8 +10,12 @@ router.use(requireAuth);
 // ───────── Products ─────────
 
 router.get('/products', async (req, res) => {
+  const includeRetired = req.query.includeRetired === '1';
   const products = await prisma.sampleProduct.findMany({
-    where: { companyId: req.auth!.companyId },
+    where: {
+      companyId: req.auth!.companyId,
+      ...(includeRetired ? {} : { isActive: true }),
+    },
     orderBy: { name: 'asc' },
   });
   res.json({ products });
@@ -32,6 +36,46 @@ router.post('/products', requireRole(Role.ADMIN), async (req, res) => {
   res.status(201).json({ product });
 });
 
+const productPatchSchema = z.object({
+  name: z.string().min(1).optional(),
+  unitType: z.string().optional(),
+  isGift: z.boolean().optional(),
+  isActive: z.boolean().optional(),
+});
+
+router.patch('/products/:id', requireRole(Role.ADMIN), async (req, res) => {
+  const parsed = productPatchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+  const existing = await prisma.sampleProduct.findFirst({
+    where: { id: req.params.id, companyId: req.auth!.companyId },
+  });
+  if (!existing) return res.status(404).json({ error: 'Product not found' });
+  const product = await prisma.sampleProduct.update({
+    where: { id: existing.id },
+    data: parsed.data,
+  });
+  res.json({ product });
+});
+
+router.delete('/products/:id', requireRole(Role.ADMIN), async (req, res) => {
+  const existing = await prisma.sampleProduct.findFirst({
+    where: { id: req.params.id, companyId: req.auth!.companyId },
+    include: { _count: { select: { issues: true } } },
+  });
+  if (!existing) return res.status(404).json({ error: 'Product not found' });
+
+  // Hard delete only when nothing references it; else soft-delete.
+  if (existing._count.issues === 0) {
+    await prisma.sampleProduct.delete({ where: { id: existing.id } });
+    return res.json({ deleted: 'hard' });
+  }
+  await prisma.sampleProduct.update({
+    where: { id: existing.id },
+    data: { isActive: false },
+  });
+  res.json({ deleted: 'soft' });
+});
+
 // ───────── Issuance (admin issues stock to MR) ─────────
 
 const issueSchema = z.object({
@@ -45,7 +89,7 @@ router.post('/issues', requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONA
   if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
 
   const product = await prisma.sampleProduct.findFirst({
-    where: { id: parsed.data.productId, companyId: req.auth!.companyId },
+    where: { id: parsed.data.productId, companyId: req.auth!.companyId, isActive: true },
   });
   const user = await prisma.user.findFirst({
     where: { id: parsed.data.userId, companyId: req.auth!.companyId },
