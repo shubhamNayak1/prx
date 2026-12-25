@@ -9,6 +9,7 @@ import { auth, AuthUser } from "@/lib/auth";
 import * as outbox from "@/lib/outbox";
 import { navForRole as sharedNavForRole } from "@/lib/nav";
 import { reportsApi, RoleSummary, TeamEntry, VisitsTrendPoint, Coverage } from "@/lib/reports";
+import { targetsApi, AttainmentReport, currentMonthIso, formatPaise as formatInrPaise } from "@/lib/targets";
 import { tourPlansApi, TourPlan } from "@/lib/approvals";
 import { localDateISO } from "@/lib/attendance";
 import { ApiError } from "@/lib/api";
@@ -21,6 +22,7 @@ export default function HomePage() {
   const [trend, setTrend] = useState<VisitsTrendPoint[]>([]);
   const [todaysPlan, setTodaysPlan] = useState<TourPlan | null>(null);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
+  const [attainment, setAttainment] = useState<AttainmentReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
@@ -34,19 +36,21 @@ export default function HomePage() {
     setLoading(true); setErr(null);
     const today = localDateISO();
     try {
-      const [sum, tr, plan, cov] = await Promise.all([
+      const [sum, tr, plan, cov, att] = await Promise.all([
         reportsApi.roleSummary(),
         reportsApi.visitsTrend(),
         role === "FIELD_PERSON"
           ? tourPlansApi.list({ from: today, to: today })
           : Promise.resolve({ plans: [] as TourPlan[] }),
         reportsApi.coverage().catch(() => null),
+        targetsApi.attainment(currentMonthIso()).catch(() => null),
       ]);
       setKpis(sum.kpis);
       setTeam(sum.team);
       setTrend(tr.trend);
       setTodaysPlan(plan.plans[0] ?? null);
       setCoverage(cov);
+      setAttainment(att);
     } catch (e) {
       setErr(mapErr(e));
     } finally {
@@ -119,6 +123,10 @@ export default function HomePage() {
 
             {coverage && coverage.totalClients > 0 && (
               <CoverageCard coverage={coverage} isFp={role === "FIELD_PERSON"} />
+            )}
+
+            {attainment && (attainment.summary.totalTarget > 0 || role !== "FIELD_PERSON") && (
+              <AttainmentCard report={attainment} role={role} myUserId={user.id} />
             )}
 
             <TrendChart points={trend} />
@@ -412,6 +420,86 @@ function ApprovalsBreakdown({
   );
 }
 
+function AttainmentCard({
+  report, role, myUserId,
+}: {
+  report: AttainmentReport;
+  role: AuthUser["role"];
+  myUserId: string;
+}) {
+  const isFp = role === "FIELD_PERSON";
+  if (isFp) {
+    const me = report.rows.find((r) => r.userId === myUserId);
+    if (!me || me.visitTarget === 0) return null;
+    return (
+      <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+        <div className="flex justify-between items-baseline">
+          <h3 className="text-sm font-semibold">Your target this month</h3>
+          <span className="text-[10px] text-[color:var(--on-surface-variant)]">
+            {me.visitsActual} / {me.visitTarget} visits
+          </span>
+        </div>
+        <div className="mt-2 h-2 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden">
+          <div
+            className="h-full rounded-full bg-[color:var(--primary)]"
+            style={{ width: `${Math.min(100, Math.max(2, me.visitAttainmentPct))}%` }}
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+          <Stat label="Attainment" value={`${me.visitAttainmentPct}%`} />
+          <Stat label="Orders" value={formatInrPaise(me.ordersInrPaise)} sub={`${me.ordersCount}`} />
+          <Stat label="RCPA" value={String(me.rcpaCount)} />
+        </div>
+      </section>
+    );
+  }
+  const s = report.summary;
+  const top = [...report.rows].sort((a, b) => b.visitAttainmentPct - a.visitAttainmentPct).slice(0, 5);
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+      <div className="flex justify-between items-baseline">
+        <h3 className="text-sm font-semibold">Team attainment this month</h3>
+        <span className="text-[10px] text-[color:var(--on-surface-variant)] tabular-nums">
+          {s.totalActual} / {s.totalTarget} · {s.attainmentPct}%
+        </span>
+      </div>
+      <div className="mt-2 h-2 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden">
+        <div
+          className="h-full rounded-full bg-[color:var(--primary)]"
+          style={{ width: `${Math.min(100, Math.max(2, s.attainmentPct))}%` }}
+        />
+      </div>
+      <div className="grid grid-cols-3 gap-2 mt-3 text-center">
+        <Stat label="Primary ₹" value={formatInrPaise(s.totalOrdersInrPaise)} />
+        <Stat label="Secondary ₹" value={formatInrPaise(s.totalSecondaryInrPaise)} />
+        <Stat label="RCPA" value={String(s.totalRcpa)} />
+      </div>
+      {top.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-1.5">
+          {top.map((r) => (
+            <li key={r.userId} className="flex items-center justify-between gap-2">
+              <span className="text-xs truncate flex-1 min-w-0">{r.name}</span>
+              <span className="text-[10px] text-[color:var(--on-surface-variant)] tabular-nums shrink-0">
+                {r.visitsActual}/{r.visitTarget} · {r.visitAttainmentPct}%
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-xl bg-[color:var(--surface-variant,#f1f5f9)] p-2">
+      <p className="text-[9px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">{label}</p>
+      <p className="text-sm font-semibold tabular-nums">{value}</p>
+      {sub && <p className="text-[9px] text-[color:var(--on-surface-variant)]">{sub}</p>}
+    </div>
+  );
+}
+
 function CoverageCard({ coverage, isFp }: { coverage: Coverage; isFp: boolean }) {
   const grades: Array<{ k: "A" | "B" | "C"; color: string }> = [
     { k: "A", color: "#1e40af" },
@@ -604,6 +692,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Reports", initial: "R", href: "/reports" },
       { label: "Products", initial: "℞", href: "/products" },
       { label: "Orders", initial: "O", href: "/orders" },
+      { label: "Targets", initial: "T", href: "/targets" },
       { label: "Settings", initial: "S", href: "/settings" },
       { label: "Samples", initial: "x", href: "/samples" },
     ];

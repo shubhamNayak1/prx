@@ -131,6 +131,19 @@ export default function MorePage() {
                 </button>
               </li>
             )}
+            {user.role === "ADMIN" && (
+              <li>
+                <button
+                  onClick={() => router.push("/targets")}
+                  className="w-full text-left px-4 py-3"
+                >
+                  <p className="text-sm font-medium">Monthly targets</p>
+                  <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                    Set per-rep visit targets · attainment on home
+                  </p>
+                </button>
+              </li>
+            )}
             <li>
               <button
                 onClick={() => router.push("/rcpa")}
