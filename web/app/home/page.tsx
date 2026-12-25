@@ -587,6 +587,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Today's DCR", initial: "D", href: "/dcr" },
       { label: "My expenses", initial: "₹", href: "/expenses" },
       { label: "Tour plan", initial: "T", href: "/plan" },
+      { label: "Beat plan", initial: "B", href: "/beat-plan" },
       { label: "My report", initial: "R", href: "/reports" },
       { label: "Products", initial: "℞", href: "/products" },
       { label: "Samples", initial: "S", href: "/samples" },

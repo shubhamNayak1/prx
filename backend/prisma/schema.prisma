@@ -147,6 +147,7 @@ model User {
 
   attendance          Attendance[]
   tourPlans           TourPlan[]
+  beatPlans           BeatPlan[]
   visits              Visit[]
   dcrDays             DcrDay[]
   expenses            Expense[]
@@ -204,6 +205,7 @@ model Client {
   visits      Visit[]
   rcpaEntries RcpaEntry[]
   tourEntries TourPlanEntry[]
+  beatEntries BeatPlanEntry[]
 
   @@index([companyId, type])
   @@index([companyId, segment])
@@ -267,6 +269,51 @@ model TourPlanEntry {
   client     Client?  @relation(fields: [clientId], references: [id])
   area       String?  // Free-text area for "field day" plans without a specific client
   notes      String?
+}
+
+// ───────────────────────── Beat plan / STP (monthly) ─────────────────────────
+// A FieldPerson's commitment for a calendar month: for each doctor/chemist on
+// their panel, which days they plan to visit. Manager approves. Actual visits
+// (Visit rows this month) are joined against entries at read-time to show
+// target vs achievement — no denormalised counters, no cron jobs.
+
+enum BeatPlanStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model BeatPlan {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id])
+  monthStart DateTime       @db.Date // first day of the month this plan covers
+  status     BeatPlanStatus @default(DRAFT)
+  approvedBy String?
+  notes      String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  entries BeatPlanEntry[]
+
+  @@unique([userId, monthStart])
+  @@index([userId, monthStart])
+}
+
+model BeatPlanEntry {
+  id           String   @id @default(cuid())
+  beatPlanId   String
+  beatPlan     BeatPlan @relation(fields: [beatPlanId], references: [id], onDelete: Cascade)
+  clientId     String
+  client       Client   @relation(fields: [clientId], references: [id])
+  // Days of the month on which the client is to be visited, each stored as
+  // the day-only DateTime for that calendar date (UTC midnight).
+  plannedDates DateTime[] @db.Date
+  notes        String?
+
+  @@index([clientId])
+  @@index([beatPlanId])
 }
 
 // ───────────────────────── Visits / DCR / Joint working ─────────────────────────
