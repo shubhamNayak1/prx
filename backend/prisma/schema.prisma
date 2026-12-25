@@ -168,6 +168,16 @@ enum ClientType {
   HOSPITAL
 }
 
+// Pharma-standard customer segmentation (MCL/MDL).
+// CORE: top prescribers / sales drivers — never miss.
+// SUPPORT: regular but secondary — maintain cadence.
+// PROSPECT: not prescribing yet — convert.
+enum ClientSegment {
+  CORE
+  SUPPORT
+  PROSPECT
+}
+
 model Client {
   id          String     @id @default(cuid())
   companyId   String
@@ -182,6 +192,12 @@ model Client {
   email       String?
   latitude    Float?
   longitude   Float?
+  // Segmentation + grade. Grade is "A" | "B" | "C" (house-defined) and drives
+  // the default call frequency when callFrequency is null. Writable by Admin
+  // and Regional Manager only; everyone else sees it read-only.
+  segment       ClientSegment?
+  grade         String?        // "A" | "B" | "C"
+  callFrequency Int?           // explicit target visits per month; null → derive from grade
   createdById String?
   createdAt   DateTime   @default(now())
 
@@ -190,6 +206,8 @@ model Client {
   tourEntries TourPlanEntry[]
 
   @@index([companyId, type])
+  @@index([companyId, segment])
+  @@index([companyId, grade])
 }
 
 // ───────────────────────── Attendance ─────────────────────────

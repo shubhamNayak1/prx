@@ -10,12 +10,14 @@ import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import {
   CLIENT_TYPES, CLIENT_TYPE_LABEL, CLIENT_TYPE_SHORT, Client, ClientInput, ClientType,
+  ClientSegment, SEGMENTS, SEGMENT_LABEL,
   clientsApi,
 } from "@/lib/clients";
 import { ClientDialog } from "./ClientDialog";
 import { ClientDetailSheet } from "./ClientDetailSheet";
 
 type Filter = ClientType | "ALL";
+type SegmentFilter = ClientSegment | "ALL";
 
 export default function ClientsPage() {
   const router = useRouter();
@@ -25,6 +27,7 @@ export default function ClientsPage() {
   const [err, setErr] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("ALL");
+  const [segFilter, setSegFilter] = useState<SegmentFilter>("ALL");
   const [dialog, setDialog] = useState<
     | { kind: "add" }
     | { kind: "edit"; client: Client }
@@ -55,13 +58,14 @@ export default function ClientsPage() {
     const q = query.trim().toLowerCase();
     return clients.filter((c) => {
       if (filter !== "ALL" && c.type !== filter) return false;
+      if (segFilter !== "ALL" && c.segment !== segFilter) return false;
       if (!q) return true;
       const hay = [
         c.name, c.speciality, c.phone, c.city, c.address, c.email,
       ].filter(Boolean).join(" ").toLowerCase();
       return hay.includes(q);
     });
-  }, [clients, query, filter]);
+  }, [clients, query, filter, segFilter]);
 
   const grouped = useMemo(() => {
     const map = new Map<ClientType, Client[]>();
@@ -136,6 +140,18 @@ export default function ClientsPage() {
           ))}
         </div>
 
+        <div className="flex gap-2 overflow-x-auto -mx-4 px-4">
+          <Chip label="Any segment" on={segFilter === "ALL"} onClick={() => setSegFilter("ALL")} />
+          {SEGMENTS.map((s) => (
+            <Chip
+              key={s}
+              label={SEGMENT_LABEL[s]}
+              on={segFilter === s}
+              onClick={() => setSegFilter(s)}
+            />
+          ))}
+        </div>
+
         {err && (
           <div className="rounded-xl bg-red-50 text-red-700 text-sm p-3 flex justify-between items-center">
             <span>{err}</span>
@@ -167,11 +183,27 @@ export default function ClientsPage() {
                         onClick={() => setDetail(c)}
                         className="w-full flex items-center gap-3 px-3 py-3 text-left"
                       >
-                        <div className="w-9 h-9 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-sm font-semibold flex items-center justify-center shrink-0">
+                        <div className="w-9 h-9 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-sm font-semibold flex items-center justify-center shrink-0 relative">
                           {c.name.slice(0, 1).toUpperCase()}
+                          {c.grade && (
+                            <span
+                              className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shadow-sm"
+                              style={gradeStyle(c.grade)}
+                              aria-label={`Grade ${c.grade}`}
+                            >
+                              {c.grade}
+                            </span>
+                          )}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium truncate">{c.name}</p>
+                          <p className="font-medium truncate flex items-center gap-1.5">
+                            {c.name}
+                            {c.segment && (
+                              <span className="text-[9px] uppercase tracking-wide px-1.5 py-0.5 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] shrink-0">
+                                {SEGMENT_LABEL[c.segment]}
+                              </span>
+                            )}
+                          </p>
                           <p className="text-xs text-[color:var(--on-surface-variant)] truncate">
                             {[c.speciality, c.city, c.phone].filter(Boolean).join(" · ") ||
                               CLIENT_TYPE_LABEL[c.type]}
@@ -223,6 +255,13 @@ export default function ClientsPage() {
       )}
     </PhoneShell>
   );
+}
+
+function gradeStyle(g: string): React.CSSProperties {
+  // A = bold primary, B = teal, C = muted.
+  if (g === "A") return { background: "#1e40af", color: "#fff" };
+  if (g === "B") return { background: "#0f766e", color: "#fff" };
+  return { background: "#6b7280", color: "#fff" };
 }
 
 function Chip({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {

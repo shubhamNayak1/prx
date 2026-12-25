@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { CLIENT_TYPE_LABEL, Client } from "@/lib/clients";
+import { CLIENT_TYPE_LABEL, Client, SEGMENT_LABEL, targetFrequency } from "@/lib/clients";
 
 export function ClientDetailSheet({
   client,
@@ -40,6 +40,25 @@ export function ClientDetailSheet({
         </header>
 
         <div className="px-4 py-2 flex flex-col gap-2 text-sm overflow-y-auto">
+          {(client.segment || client.grade) && (
+            <div className="flex gap-2 flex-wrap">
+              {client.segment && (
+                <span className="text-[11px] uppercase tracking-wide px-2 py-0.5 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)]">
+                  {SEGMENT_LABEL[client.segment]}
+                </span>
+              )}
+              {client.grade && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-700 text-white">
+                  Grade {client.grade}
+                </span>
+              )}
+              {targetFrequency(client) > 0 && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] text-[color:var(--on-surface-variant)]">
+                  {targetFrequency(client)} calls / month
+                </span>
+              )}
+            </div>
+          )}
           {client.phone && <Row k="Phone" v={client.phone} />}
           {client.email && <Row k="Email" v={client.email} />}
           {client.address && <Row k="Address" v={client.address} />}

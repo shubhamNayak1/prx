@@ -3,7 +3,9 @@
 import { useEffect, useState } from "react";
 import {
   CLIENT_TYPES, CLIENT_TYPE_LABEL, Client, ClientInput, ClientType,
+  ClientSegment, ClientGrade, SEGMENTS, GRADES, SEGMENT_LABEL, canGradeClients,
 } from "@/lib/clients";
+import { auth } from "@/lib/auth";
 
 type Mode = { kind: "add" } | { kind: "edit"; client: Client };
 
@@ -25,8 +27,16 @@ export function ClientDialog({
   const [pincode, setPincode] = useState(initial?.pincode ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
+  const [segment, setSegment] = useState<ClientSegment | "">(initial?.segment ?? "");
+  const [grade, setGrade] = useState<ClientGrade | "">(initial?.grade ?? "");
+  const [callFreq, setCallFreq] = useState<string>(
+    initial?.callFrequency != null ? String(initial.callFrequency) : "",
+  );
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const me = auth.getUser();
+  const canGrade = me ? canGradeClients(me.role) : false;
 
   // Clear speciality when leaving DOCTOR — it only applies to doctors.
   useEffect(() => {
@@ -39,9 +49,19 @@ export function ClientDialog({
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       return setErr("Enter a valid email or leave it blank.");
     }
+    let callFrequency: number | null | undefined = undefined;
+    if (canGrade && callFreq.trim()) {
+      const n = Number(callFreq);
+      if (!Number.isInteger(n) || n < 0 || n > 31) {
+        return setErr("Call frequency must be a whole number 0 – 31.");
+      }
+      callFrequency = n;
+    } else if (canGrade && callFreq.trim() === "") {
+      callFrequency = null;
+    }
     setBusy(true);
     try {
-      await onSave({
+      const base: ClientInput = {
         name: name.trim(),
         type,
         speciality: speciality.trim() || undefined,
@@ -50,7 +70,13 @@ export function ClientDialog({
         pincode: pincode.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-      });
+        segment: (segment || null) as ClientSegment | null,
+      };
+      if (canGrade) {
+        base.grade = (grade || null) as ClientGrade | null;
+        base.callFrequency = callFrequency;
+      }
+      await onSave(base);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -153,6 +179,45 @@ export function ClientDialog({
             </Field>
           </div>
 
+          <Field label="Segment">
+            <select
+              className="input"
+              value={segment}
+              onChange={(e) => setSegment(e.target.value as ClientSegment | "")}
+            >
+              <option value="">—</option>
+              {SEGMENTS.map((s) => (
+                <option key={s} value={s}>{SEGMENT_LABEL[s]}</option>
+              ))}
+            </select>
+          </Field>
+
+          {canGrade && (
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Grade">
+                <select
+                  className="input"
+                  value={grade}
+                  onChange={(e) => setGrade(e.target.value as ClientGrade | "")}
+                >
+                  <option value="">—</option>
+                  {GRADES.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Calls / month">
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  placeholder={grade ? defaultFreq(grade).toString() : "0"}
+                  value={callFreq}
+                  onChange={(e) => setCallFreq(e.target.value)}
+                />
+              </Field>
+            </div>
+          )}
+
           {err && (
             <p className="text-xs text-red-600 bg-red-50 rounded-lg px-3 py-2">{err}</p>
           )}
@@ -192,4 +257,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       {children}
     </label>
   );
+}
+
+function defaultFreq(g: ClientGrade): number {
+  return g === "A" ? 4 : g === "B" ? 2 : 1;
 }

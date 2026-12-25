@@ -341,4 +341,80 @@ async function rollup(
   };
 }
 
+// Coverage: how well the caller's subtree is covering clients, grouped by
+// grade. Returns totals + how many of those clients received at least one
+// visit this calendar month. A client with no grade is counted under null.
+router.get('/coverage', async (req, res) => {
+  const companyId = req.auth!.companyId;
+  const monthStart = new Date();
+  monthStart.setHours(0, 0, 0, 0);
+  monthStart.setDate(1);
+  const monthEnd = new Date(monthStart);
+  monthEnd.setMonth(monthEnd.getMonth() + 1);
+
+  const all = await prisma.user.findMany({
+    where: { companyId, isActive: true },
+    select: { id: true, managerId: true, role: true },
+  });
+  const ids = new Set<string>();
+  if (req.auth!.role === Role.FIELD_PERSON) {
+    ids.add(req.auth!.userId);
+  } else if (req.auth!.role === Role.ADMIN) {
+    for (const u of all) ids.add(u.id);
+  } else {
+    const collect = (m: string) => {
+      for (const u of all) if (u.managerId === m) { ids.add(u.id); collect(u.id); }
+    };
+    collect(req.auth!.userId);
+  }
+
+  // Clients a Field Person "owns" = clients they've visited at least once,
+  // ever. Keeps coverage honest: a doctor added to the master list that no
+  // one is calling isn't credited to anyone's panel.
+  const visitedByMe = await prisma.visit.findMany({
+    where: { userId: { in: Array.from(ids) } },
+    select: { clientId: true },
+    distinct: ['clientId'],
+  });
+  const panelClientIds = visitedByMe.map((v) => v.clientId);
+
+  if (panelClientIds.length === 0) {
+    return res.json({
+      byGrade: { A: { total: 0, covered: 0 }, B: { total: 0, covered: 0 }, C: { total: 0, covered: 0 }, UNGRADED: { total: 0, covered: 0 } },
+      bySegment: { CORE: 0, SUPPORT: 0, PROSPECT: 0, UNSEGMENTED: 0 },
+      totalClients: 0,
+    });
+  }
+
+  const [clients, visitsThisMonth] = await Promise.all([
+    prisma.client.findMany({
+      where: { companyId, id: { in: panelClientIds } },
+      select: { id: true, grade: true, segment: true },
+    }),
+    prisma.visit.findMany({
+      where: { userId: { in: Array.from(ids) }, checkInAt: { gte: monthStart, lt: monthEnd } },
+      select: { clientId: true },
+      distinct: ['clientId'],
+    }),
+  ]);
+
+  const visitedSet = new Set(visitsThisMonth.map((v) => v.clientId));
+  const byGrade = {
+    A: { total: 0, covered: 0 },
+    B: { total: 0, covered: 0 },
+    C: { total: 0, covered: 0 },
+    UNGRADED: { total: 0, covered: 0 },
+  };
+  const bySegment = { CORE: 0, SUPPORT: 0, PROSPECT: 0, UNSEGMENTED: 0 };
+
+  for (const c of clients) {
+    const key = c.grade && ['A', 'B', 'C'].includes(c.grade) ? c.grade as 'A' | 'B' | 'C' : 'UNGRADED';
+    byGrade[key].total++;
+    if (visitedSet.has(c.id)) byGrade[key].covered++;
+    const sk = c.segment ?? 'UNSEGMENTED';
+    (bySegment as any)[sk]++;
+  }
+  res.json({ byGrade, bySegment, totalClients: clients.length });
+});
+
 export default router;

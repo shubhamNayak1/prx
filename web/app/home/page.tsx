@@ -8,7 +8,7 @@ import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
 import * as outbox from "@/lib/outbox";
 import { navForRole as sharedNavForRole } from "@/lib/nav";
-import { reportsApi, RoleSummary, TeamEntry, VisitsTrendPoint } from "@/lib/reports";
+import { reportsApi, RoleSummary, TeamEntry, VisitsTrendPoint, Coverage } from "@/lib/reports";
 import { tourPlansApi, TourPlan } from "@/lib/approvals";
 import { localDateISO } from "@/lib/attendance";
 import { ApiError } from "@/lib/api";
@@ -20,6 +20,7 @@ export default function HomePage() {
   const [team, setTeam] = useState<TeamEntry[]>([]);
   const [trend, setTrend] = useState<VisitsTrendPoint[]>([]);
   const [todaysPlan, setTodaysPlan] = useState<TourPlan | null>(null);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
@@ -33,17 +34,19 @@ export default function HomePage() {
     setLoading(true); setErr(null);
     const today = localDateISO();
     try {
-      const [sum, tr, plan] = await Promise.all([
+      const [sum, tr, plan, cov] = await Promise.all([
         reportsApi.roleSummary(),
         reportsApi.visitsTrend(),
         role === "FIELD_PERSON"
           ? tourPlansApi.list({ from: today, to: today })
           : Promise.resolve({ plans: [] as TourPlan[] }),
+        reportsApi.coverage().catch(() => null),
       ]);
       setKpis(sum.kpis);
       setTeam(sum.team);
       setTrend(tr.trend);
       setTodaysPlan(plan.plans[0] ?? null);
+      setCoverage(cov);
     } catch (e) {
       setErr(mapErr(e));
     } finally {
@@ -112,6 +115,10 @@ export default function HomePage() {
                 pendingPlans={kpis.pendingTourPlans}
                 router={router}
               />
+            )}
+
+            {coverage && coverage.totalClients > 0 && (
+              <CoverageCard coverage={coverage} isFp={role === "FIELD_PERSON"} />
             )}
 
             <TrendChart points={trend} />
@@ -401,6 +408,63 @@ function ApprovalsBreakdown({
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+function CoverageCard({ coverage, isFp }: { coverage: Coverage; isFp: boolean }) {
+  const grades: Array<{ k: "A" | "B" | "C"; color: string }> = [
+    { k: "A", color: "#1e40af" },
+    { k: "B", color: "#0f766e" },
+    { k: "C", color: "#6b7280" },
+  ];
+  const title = isFp ? "Your coverage this month" : "Team coverage this month";
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+      <div className="flex justify-between items-baseline">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <span className="text-[10px] text-[color:var(--on-surface-variant)]">
+          {coverage.totalClients} client{coverage.totalClients === 1 ? "" : "s"} on panel
+        </span>
+      </div>
+      <ul className="mt-2 flex flex-col gap-2">
+        {grades.map(({ k, color }) => {
+          const g = coverage.byGrade[k];
+          if (g.total === 0) return null;
+          const pct = Math.round((g.covered / g.total) * 100);
+          return (
+            <li key={k} className="flex items-center gap-3">
+              <span
+                className="w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center text-white shrink-0"
+                style={{ background: color }}
+              >
+                {k}
+              </span>
+              <div className="flex-1 min-w-0">
+                <div className="flex justify-between items-baseline">
+                  <p className="text-xs text-[color:var(--on-surface-variant)]">
+                    Grade {k}
+                  </p>
+                  <p className="text-[10px] text-[color:var(--on-surface-variant)] shrink-0 ml-2 tabular-nums">
+                    {g.covered}/{g.total} · {pct}%
+                  </p>
+                </div>
+                <div className="mt-1 h-1.5 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${Math.max(2, pct)}%`, background: color }}
+                  />
+                </div>
+              </div>
+            </li>
+          );
+        })}
+        {coverage.byGrade.UNGRADED.total > 0 && (
+          <li className="text-[10px] text-[color:var(--on-surface-variant)] pl-9">
+            {coverage.byGrade.UNGRADED.total} client{coverage.byGrade.UNGRADED.total === 1 ? "" : "s"} ungraded
+          </li>
+        )}
+      </ul>
     </section>
   );
 }

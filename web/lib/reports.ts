@@ -42,7 +42,24 @@ export type RoleSummary = {
 
 export type VisitsTrendPoint = { date: string; count: number };
 
+export type Coverage = {
+  byGrade: {
+    A: { total: number; covered: number };
+    B: { total: number; covered: number };
+    C: { total: number; covered: number };
+    UNGRADED: { total: number; covered: number };
+  };
+  bySegment: {
+    CORE: number;
+    SUPPORT: number;
+    PROSPECT: number;
+    UNSEGMENTED: number;
+  };
+  totalClients: number;
+};
+
 export const reportsApi = {
   roleSummary: () => api.get<RoleSummary>("/api/dashboard/role-summary"),
   visitsTrend: () => api.get<{ trend: VisitsTrendPoint[] }>("/api/dashboard/visits-trend"),
+  coverage: () => api.get<Coverage>("/api/dashboard/coverage"),
 };
