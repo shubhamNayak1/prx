@@ -114,6 +114,102 @@ router.post('/distributions', async (req, res) => {
   res.status(201).json({ distribution: dist });
 });
 
+// ───────── Monthly report (admin + managers) ─────────
+
+router.get(
+  '/report',
+  requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONAL_MANAGER),
+  async (req, res) => {
+    const monthStr = (req.query.month as string | undefined) ?? '';
+    const match = /^(\d{4})-(\d{2})$/.exec(monthStr);
+    if (!match) return res.status(400).json({ error: 'month must be YYYY-MM' });
+    const year = Number(match[1]);
+    const month = Number(match[2]);
+    const from = new Date(Date.UTC(year, month - 1, 1));
+    const to = new Date(Date.UTC(year, month, 1));
+
+    // Scope: admin → whole company; manager → own descendants.
+    let userIds: string[] | null = null;
+    if (req.auth!.role !== Role.ADMIN) {
+      const all = await prisma.user.findMany({
+        where: { companyId: req.auth!.companyId },
+        select: { id: true, managerId: true },
+      });
+      const ids = new Set<string>();
+      const collect = (m: string) => {
+        for (const u of all) if (u.managerId === m) { ids.add(u.id); collect(u.id); }
+      };
+      collect(req.auth!.userId);
+      userIds = Array.from(ids);
+    }
+
+    const where: any = {
+      distributedAt: { gte: from, lt: to },
+    };
+    if (userIds) where.userId = { in: userIds };
+    else {
+      // Admin: restrict by company via the user relation
+      where.user = { companyId: req.auth!.companyId };
+    }
+
+    const distributions = await prisma.sampleDistribution.findMany({
+      where,
+      include: {
+        user: { select: { id: true, name: true } },
+        sampleIssue: {
+          select: {
+            product: { select: { id: true, name: true, unitType: true, isGift: true } },
+          },
+        },
+      },
+    });
+
+    type ProductCell = { productId: string; productName: string; unitType: string; isGift: boolean; quantity: number };
+    type RepCell = { userId: string; userName: string; quantity: number };
+
+    const byRepMap = new Map<string, { userId: string; userName: string; total: number; byProduct: Map<string, ProductCell> }>();
+    const byProductMap = new Map<string, { productId: string; productName: string; unitType: string; isGift: boolean; total: number; byRep: Map<string, RepCell> }>();
+    let grandTotal = 0;
+
+    for (const d of distributions) {
+      const uid = d.userId;
+      const uname = d.user.name;
+      const p = d.sampleIssue.product;
+
+      const rep = byRepMap.get(uid) ?? { userId: uid, userName: uname, total: 0, byProduct: new Map() };
+      rep.total += d.quantity;
+      const repProd = rep.byProduct.get(p.id) ?? { productId: p.id, productName: p.name, unitType: p.unitType, isGift: p.isGift, quantity: 0 };
+      repProd.quantity += d.quantity;
+      rep.byProduct.set(p.id, repProd);
+      byRepMap.set(uid, rep);
+
+      const prod = byProductMap.get(p.id) ?? { productId: p.id, productName: p.name, unitType: p.unitType, isGift: p.isGift, total: 0, byRep: new Map() };
+      prod.total += d.quantity;
+      const prodRep = prod.byRep.get(uid) ?? { userId: uid, userName: uname, quantity: 0 };
+      prodRep.quantity += d.quantity;
+      prod.byRep.set(uid, prodRep);
+      byProductMap.set(p.id, prod);
+
+      grandTotal += d.quantity;
+    }
+
+    const byRep = Array.from(byRepMap.values())
+      .map((r) => ({ userId: r.userId, userName: r.userName, total: r.total, byProduct: Array.from(r.byProduct.values()).sort((a, b) => b.quantity - a.quantity) }))
+      .sort((a, b) => b.total - a.total);
+    const byProduct = Array.from(byProductMap.values())
+      .map((p) => ({ productId: p.productId, productName: p.productName, unitType: p.unitType, isGift: p.isGift, total: p.total, byRep: Array.from(p.byRep.values()).sort((a, b) => b.quantity - a.quantity) }))
+      .sort((a, b) => b.total - a.total);
+
+    res.json({
+      month: monthStr,
+      grandTotal,
+      distributionCount: distributions.length,
+      byRep,
+      byProduct,
+    });
+  },
+);
+
 // ───────── Balance (MR's current stock) ─────────
 
 router.get('/balance', async (req, res) => {

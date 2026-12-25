@@ -74,12 +74,21 @@ export default function SamplesPage() {
           title="Samples"
           subtitle={subtitleFor(me.role, balance, products)}
           trailing={
-            <button
-              onClick={() => router.push("/home")}
-              className="text-xs text-[color:var(--primary)] font-medium"
-            >
-              Home
-            </button>
+            me.role === "FIELD_PERSON" ? (
+              <button
+                onClick={() => router.push("/home")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Home
+              </button>
+            ) : (
+              <button
+                onClick={() => router.push("/samples/report")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Report
+              </button>
+            )
           }
         />
       }

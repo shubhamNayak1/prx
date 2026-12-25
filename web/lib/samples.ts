@@ -48,6 +48,36 @@ export type SampleDistributionInput = {
   actionLng?: number;
 };
 
+export type SamplesReportRepRow = {
+  userId: string;
+  userName: string;
+  total: number;
+  byProduct: Array<{
+    productId: string;
+    productName: string;
+    unitType: string;
+    isGift: boolean;
+    quantity: number;
+  }>;
+};
+
+export type SamplesReportProductRow = {
+  productId: string;
+  productName: string;
+  unitType: string;
+  isGift: boolean;
+  total: number;
+  byRep: Array<{ userId: string; userName: string; quantity: number }>;
+};
+
+export type SamplesReport = {
+  month: string;
+  grandTotal: number;
+  distributionCount: number;
+  byRep: SamplesReportRepRow[];
+  byProduct: SamplesReportProductRow[];
+};
+
 export const samplesApi = {
   products: () => api.get<{ products: SampleProduct[] }>("/api/samples/products"),
   createProduct: (input: SampleProductInput) =>
@@ -61,4 +91,6 @@ export const samplesApi = {
   balance: () => api.get<{ balance: SampleBalanceRow[] }>("/api/samples/balance"),
   distribute: (input: SampleDistributionInput) =>
     api.post<{ distribution: unknown }>("/api/samples/distributions", input),
+  report: (month: string) =>
+    api.get<SamplesReport>(`/api/samples/report?month=${encodeURIComponent(month)}`),
 };
