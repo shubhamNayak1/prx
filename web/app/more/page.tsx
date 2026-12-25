@@ -118,6 +118,19 @@ export default function MorePage() {
                 </p>
               </button>
             </li>
+            {user.role === "ADMIN" && (
+              <li>
+                <button
+                  onClick={() => router.push("/secondary-sales")}
+                  className="w-full text-left px-4 py-3"
+                >
+                  <p className="text-sm font-medium">Secondary sales</p>
+                  <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                    Upload stockist sell-through CSVs · monthly breakdown
+                  </p>
+                </button>
+              </li>
+            )}
             <li>
               <button
                 onClick={() => router.push("/rcpa")}

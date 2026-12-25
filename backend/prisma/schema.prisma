@@ -27,6 +27,7 @@ model Company {
   expensePolicies ExpensePolicy[]
   products       Product[]
   orders         Order[]
+  secondarySales SecondarySale[]
   subscription   Subscription?
 }
 
@@ -209,6 +210,7 @@ model Client {
   tourEntries TourPlanEntry[]
   beatEntries BeatPlanEntry[]
   orders      Order[]
+  secondarySales SecondarySale[]
 
   @@index([companyId, type])
   @@index([companyId, segment])
@@ -577,10 +579,38 @@ model Product {
   updatedAt   DateTime @updatedAt
 
   orderItems OrderItem[]
+  secondarySales SecondarySale[]
 
   @@unique([companyId, sku])
   @@index([companyId, isActive])
   @@index([companyId, therapy])
+}
+
+// ───────────────────────── Secondary sales (stockist → retailer) ─────────────────────────
+// Monthly actuals a stockist reports back to HQ. One row per (stockist,
+// product, month). Re-uploading a CSV for the same (stockist, month) replaces
+// all of that month's rows for that stockist so a correction wipes the slate
+// cleanly. Primary (what the rep booked) stays in Order; this is what moved
+// through the stockist, which is almost always less.
+model SecondarySale {
+  id             String   @id @default(cuid())
+  companyId      String
+  company        Company  @relation(fields: [companyId], references: [id])
+  stockistId     String
+  stockist       Client   @relation(fields: [stockistId], references: [id])
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id])
+  month          DateTime @db.Date // first-of-month UTC midnight
+  quantity       Int
+  unitPricePaise Int
+  totalPaise     Int
+  uploadedBy     String
+  uploadedAt     DateTime @default(now())
+
+  @@unique([companyId, stockistId, productId, month])
+  @@index([companyId, month])
+  @@index([stockistId, month])
+  @@index([productId, month])
 }
 
 // ───────────────────────── RCPA (Retail Chemist Prescription Audit) ─────────────────────────
