@@ -157,6 +157,17 @@ export default function MorePage() {
                 </p>
               </button>
             </li>
+            <li>
+              <button
+                onClick={() => router.push("/change-password")}
+                className="w-full text-left px-4 py-3"
+              >
+                <p className="text-sm font-medium">Change password</p>
+                <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                  For password accounts; Google sign-in uses Google's own flow
+                </p>
+              </button>
+            </li>
             <LinkRow label="Help & support" sub="Ask your admin or email itssnayak@gmail.com" />
             <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
           </ul>

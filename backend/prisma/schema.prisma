@@ -160,9 +160,26 @@ model User {
   notifications       Notification[]
   orders              Order[]
   monthlyTargets      MonthlyTarget[]
+  passwordResets      PasswordResetToken[]
 
   @@index([companyId])
   @@index([managerId])
+}
+
+// ───────────────────────── Password reset ─────────────────────────
+// Single-use time-limited token for /forgot-password flow. tokenHash is a
+// bcrypt of the opaque secret we send in the email, so a DB leak doesn't
+// hand out reset links.
+model PasswordResetToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id])
+  tokenHash  String
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 // ───────────────────────── Clients (doctors/chemists/stockists) ─────────────────────────

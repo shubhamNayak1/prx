@@ -55,6 +55,14 @@ export type SignedInUser = {
 export const authApi = {
   google: (idToken: string) =>
     api.post<{ token: string; user: SignedInUser }>("/api/auth/google", { idToken }),
+  login: (email: string, password: string) =>
+    api.post<{ token: string; user: SignedInUser }>("/api/auth/login", { email, password }),
+  forgot: (email: string) =>
+    api.post<{ ok: true }>("/api/auth/forgot-password", { email }),
+  reset: (userId: string, token: string, newPassword: string) =>
+    api.post<{ ok: true }>("/api/auth/reset-password", { userId, token, newPassword }),
+  change: (currentPassword: string, newPassword: string) =>
+    api.post<{ ok: true }>("/api/auth/change-password", { currentPassword, newPassword }),
   registerCompany: (input: {
     companyName: string;
     adminName: string;

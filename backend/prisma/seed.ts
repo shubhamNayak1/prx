@@ -86,7 +86,7 @@ async function main() {
         companyId: company.id,
         email: m.email,
         phone: m.phone,
-        passwordHash: hash('mr123'),
+        passwordHash: hash('mrpass1'),
         pinHash: PIN_HASH,
         pinSetAt: new Date(),
         name: m.name,

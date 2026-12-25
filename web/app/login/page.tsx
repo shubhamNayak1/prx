@@ -14,6 +14,9 @@ export default function LoginPage() {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<"google" | "password">("google");
+  const [pwEmail, setPwEmail] = useState("");
+  const [pw, setPw] = useState("");
 
   useEffect(() => {
     if (!CLIENT_ID) {
@@ -83,9 +86,71 @@ export default function LoginPage() {
         </div>
 
         <div className="flex-1 px-6 py-8 flex flex-col items-center gap-5">
-          <div ref={buttonRef} className="min-h-[44px]" />
+          <div ref={buttonRef} className={`min-h-[44px] ${mode === "google" ? "" : "hidden"}`} />
 
-          {busy && (
+          {mode === "password" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!pwEmail.trim() || !pw) return;
+                setBusy(true); setError(null);
+                try {
+                  const res = await (await import("@/lib/api")).authApi.login(pwEmail.trim().toLowerCase(), pw);
+                  auth.set(res.token, {
+                    id: res.user.id, name: res.user.name, email: res.user.email,
+                    role: res.user.role as never, companyId: res.user.companyId,
+                  });
+                  router.replace("/home");
+                } catch (e2) { setError(messageFor(e2)); }
+                finally { setBusy(false); }
+              }}
+              className="w-full flex flex-col gap-3"
+            >
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="username"
+                placeholder="Email"
+                value={pwEmail}
+                onChange={(e) => setPwEmail(e.target.value)}
+                className="input"
+                required
+              />
+              <input
+                type="password"
+                autoComplete="current-password"
+                placeholder="Password"
+                value={pw}
+                onChange={(e) => setPw(e.target.value)}
+                className="input"
+                required
+              />
+              <button
+                disabled={busy || !pwEmail.trim() || !pw}
+                className="h-12 rounded-full font-semibold text-sm disabled:opacity-60"
+                style={{ background: "var(--primary)", color: "var(--on-primary)" }}
+              >
+                {busy ? "Signing in…" : "Sign in"}
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push("/forgot")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Forgot password?
+              </button>
+            </form>
+          )}
+
+          <button
+            type="button"
+            onClick={() => { setError(null); setMode(mode === "google" ? "password" : "google"); }}
+            className="text-xs text-[color:var(--on-surface-variant)] underline"
+          >
+            {mode === "google" ? "Use email + password instead" : "Use Google instead"}
+          </button>
+
+          {busy && mode === "google" && (
             <p className="text-sm text-[color:var(--on-surface-variant)]">Signing you in…</p>
           )}
 
@@ -95,9 +160,11 @@ export default function LoginPage() {
             </div>
           )}
 
-          <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
-            Access denied? Ask your admin to add your Google email in People.
-          </p>
+          {mode === "google" && (
+            <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
+              Access denied? Ask your admin to add your Google email in People.
+            </p>
+          )}
 
           <div className="mt-auto pt-4 border-t border-[color:var(--outline)] w-full">
             <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
@@ -124,6 +191,7 @@ function messageFor(e: unknown): string {
     if (body?.error === "GOOGLE_NOT_CONFIGURED") return "Server isn't set up for Google Sign-In yet.";
     if (body?.error === "INVALID_ID_TOKEN") return "Google token was rejected. Try again.";
     if (body?.error === "EMAIL_NOT_VERIFIED") return "Your Google email isn't verified.";
+    if (e.status === 401) return "Wrong email or password.";
     return body?.message || e.message || `Error (${e.status})`;
   }
   if (e instanceof TypeError) return "Can't reach server. Is the backend running on port 4000?";

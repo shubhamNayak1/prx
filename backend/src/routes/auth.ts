@@ -1,11 +1,13 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { z } from 'zod';
 import { OAuth2Client } from 'google-auth-library';
 import { prisma } from '../lib/prisma';
 import { signToken } from '../lib/jwt';
 import { requireAuth } from '../middleware/auth';
 import { clientIp, rateLimit } from '../middleware/rateLimit';
+import { sendEmail, resetEmailBody } from '../lib/email';
 
 const router = Router();
 
@@ -99,6 +101,115 @@ router.post('/google', googleLimiter, async (req, res) => {
       id: user.id, email: user.email, name: user.name, role: user.role, companyId: user.companyId,
     },
   });
+});
+
+/* ─────────────── Password reset ───────────────
+ *
+ * Flow:
+ *   1. POST /forgot-password { email } — always returns 200 so an attacker
+ *      can't enumerate accounts. If the email matches an active user, we
+ *      generate a 32-byte random secret, bcrypt it, and email the link.
+ *   2. POST /reset-password { token, newPassword } — looks up the latest
+ *      unconsumed token for the opaque secret, checks it, bumps the hash,
+ *      and consumes the token so the link can't be replayed.
+ *
+ * Tokens expire after 60 minutes. Previous unconsumed tokens stay in the
+ * table but the client only shows the most recent email's link, which is
+ * the one that works; stale tokens expire on their own.
+ */
+
+const RESET_TOKEN_TTL_MIN = 60;
+
+const forgotLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 5,
+  keyBy: (req) => `forgot:ip:${clientIp(req)}`,
+  message: 'Too many reset attempts from this network. Try again in 15 minutes.',
+});
+
+const forgotSchema = z.object({ email: z.string().email() });
+
+router.post('/forgot-password', forgotLimiter, async (req, res) => {
+  const parsed = forgotSchema.safeParse(req.body);
+  if (!parsed.success) {
+    // Still 200 — don't leak whether a string looks like an email we accept.
+    return res.json({ ok: true });
+  }
+  const email = parsed.data.email.toLowerCase();
+  const user = await prisma.user.findFirst({ where: { email, isActive: true } });
+  if (user) {
+    const secret = crypto.randomBytes(32).toString('hex');
+    const tokenHash = bcrypt.hashSync(secret, 10);
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MIN * 60 * 1000);
+    await prisma.passwordResetToken.create({
+      data: { userId: user.id, tokenHash, expiresAt },
+    });
+    const base = process.env.WEB_URL || 'http://localhost:3000';
+    const link = `${base}/reset?token=${encodeURIComponent(secret)}&uid=${encodeURIComponent(user.id)}`;
+    const body = resetEmailBody(user.name || 'there', link);
+    await sendEmail({ to: user.email, subject: body.subject, text: body.text });
+  }
+  res.json({ ok: true });
+});
+
+const resetSchema = z.object({
+  userId: z.string().min(1),
+  token: z.string().min(16),
+  newPassword: z.string().min(6).max(200),
+});
+
+router.post('/reset-password', forgotLimiter, async (req, res) => {
+  const parsed = resetSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+
+  const { userId, token, newPassword } = parsed.data;
+  const now = new Date();
+  // Only look at the most recent unconsumed token for this user — older
+  // links from earlier emails are stale on purpose.
+  const row = await prisma.passwordResetToken.findFirst({
+    where: { userId, consumedAt: null, expiresAt: { gt: now } },
+    orderBy: { createdAt: 'desc' },
+  });
+  if (!row) return res.status(400).json({ error: 'TOKEN_EXPIRED_OR_USED' });
+  const ok = bcrypt.compareSync(token, row.tokenHash);
+  if (!ok) return res.status(400).json({ error: 'INVALID_TOKEN' });
+
+  const user = await prisma.user.findFirst({ where: { id: userId, isActive: true } });
+  if (!user) return res.status(400).json({ error: 'INVALID_TOKEN' });
+
+  const newHash = bcrypt.hashSync(newPassword, 10);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } }),
+    prisma.passwordResetToken.update({ where: { id: row.id }, data: { consumedAt: now } }),
+    // Burn every other unconsumed token for this user so a parallel-issued
+    // link can't resurrect access.
+    prisma.passwordResetToken.updateMany({
+      where: { userId: user.id, consumedAt: null, id: { not: row.id } },
+      data: { consumedAt: now },
+    }),
+  ]);
+  res.json({ ok: true });
+});
+
+/* ─────────────── Change password (signed-in) ─────────────── */
+
+const changeSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(6).max(200),
+});
+
+router.post('/change-password', requireAuth, async (req, res) => {
+  const parsed = changeSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+
+  const user = await prisma.user.findUnique({ where: { id: req.auth!.userId } });
+  if (!user || !user.isActive) return res.status(401).json({ error: 'Not signed in' });
+
+  if (!bcrypt.compareSync(parsed.data.currentPassword, user.passwordHash)) {
+    return res.status(400).json({ error: 'WRONG_CURRENT_PASSWORD' });
+  }
+  const newHash = bcrypt.hashSync(parsed.data.newPassword, 10);
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: newHash } });
+  res.json({ ok: true });
 });
 
 /* ─────────────── Current user ─────────────── */
