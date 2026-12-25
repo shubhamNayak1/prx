@@ -524,6 +524,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "My expenses", initial: "₹", href: "/expenses" },
       { label: "Tour plan", initial: "T", href: "/plan" },
       { label: "My report", initial: "R", href: "/reports" },
+      { label: "Products", initial: "℞", href: "/products" },
       { label: "Samples", initial: "S", href: "/samples" },
       { label: "Joint work", initial: "J", href: "/joint-work" },
       { label: "RCPA", initial: "%", href: "/rcpa" },
@@ -535,6 +536,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Approvals", initial: "A", href: "/approvals" },
       { label: "Team", initial: "T", href: "/team" },
       { label: "Reports", initial: "R", href: "/reports" },
+      { label: "Products", initial: "℞", href: "/products" },
       { label: "Settings", initial: "S", href: "/settings" },
       { label: "Samples", initial: "x", href: "/samples" },
     ];
@@ -545,6 +547,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
     { label: "Team", initial: "T", href: "/team" },
     { label: "Reports", initial: "R", href: "/reports" },
     { label: "Attendance", initial: "@", href: "/attendance" },
+    { label: "Products", initial: "℞", href: "/products" },
     { label: "Samples", initial: "x", href: "/samples" },
   ];
 }

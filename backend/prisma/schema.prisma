@@ -25,6 +25,7 @@ model Company {
   sampleProducts SampleProduct[]
   edetailDecks   EdetailDeck[]
   expensePolicies ExpensePolicy[]
+  products       Product[]
   subscription   Subscription?
 }
 
@@ -432,6 +433,31 @@ model EdetailSlide {
   order    Int
   title    String?
   imageUrl String      // S3 / CDN URL — Android caches for offline use
+}
+
+// ───────────────────────── Product catalog (detail-aiding + order booking) ─────────────────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  companyId   String
+  company     Company  @relation(fields: [companyId], references: [id])
+  sku         String   // tenant-scoped SKU / product code, e.g. "BAS-200-30"
+  name        String   // "Baseraz 200mg"
+  brandLine   String?  // marketing division / brand family, e.g. "Baseraz", "CardioMax"
+  composition String?  // "Rabeprazole 200mg"
+  pack        String?  // "10x10 blister", "60ml syrup"
+  dosage      String?  // "1-0-1 after meals"
+  indications String[] @default([]) // e.g. ["GERD", "Peptic ulcer"]
+  therapy     String?  // "Gastro", "Cardio", "Antibiotic" — used for filters
+  mrpPaise    Int?     // MRP in paise to avoid float drift; null if not yet priced
+  imageKeys   String[] @default([]) // S3 keys of product visuals shown as e-detail aids
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([companyId, sku])
+  @@index([companyId, isActive])
+  @@index([companyId, therapy])
 }
 
 // ───────────────────────── RCPA (Retail Chemist Prescription Audit) ─────────────────────────
