@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PhoneShell } from "@/components/PhoneShell";
 import { ApiError, authApi } from "@/lib/api";
@@ -10,12 +11,14 @@ export default function RegisterPage() {
   const [companyName, setCompanyName] = useState("");
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
+  const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [done, setDone] = useState<{ companyName: string; adminEmail: string } | null>(null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!agreed) { setErr("Please accept the Terms and Privacy Policy to continue."); return; }
     setBusy(true); setErr(null);
     try {
       const res = await authApi.registerCompany({
@@ -119,13 +122,33 @@ export default function RegisterPage() {
             />
           </Field>
 
+          <label className="flex items-start gap-2 text-xs text-[color:var(--on-surface-variant)] select-none">
+            <input
+              type="checkbox"
+              checked={agreed}
+              onChange={(e) => setAgreed(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              I have read and agree to the{" "}
+              <Link href="/legal/terms" target="_blank" className="text-[color:var(--primary)] underline">
+                Terms of Service
+              </Link>{" "}
+              and{" "}
+              <Link href="/legal/privacy" target="_blank" className="text-[color:var(--primary)] underline">
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+
           {err && (
             <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">{err}</p>
           )}
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || !agreed}
             className="mt-2 w-full rounded-full bg-[color:var(--primary)] text-[color:var(--on-primary)] font-medium py-3 disabled:opacity-60"
           >
             {busy ? "Registering…" : "Register company"}

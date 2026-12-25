@@ -201,7 +201,7 @@ export default function LoginPage() {
             </p>
           )}
 
-          <div className="mt-auto pt-4 border-t border-[color:var(--outline)] w-full">
+          <div className="mt-auto pt-4 border-t border-[color:var(--outline)] w-full space-y-2">
             <p className="text-center text-xs text-[color:var(--on-surface-variant)]">
               New to Field Pharma?{" "}
               <button
@@ -210,6 +210,23 @@ export default function LoginPage() {
                 className="text-[color:var(--primary)] font-medium"
               >
                 Register your company
+              </button>
+            </p>
+            <p className="text-center text-[10px] text-[color:var(--on-surface-variant)]">
+              <button
+                type="button"
+                onClick={() => router.push("/legal/terms")}
+                className="underline"
+              >
+                Terms
+              </button>
+              {" · "}
+              <button
+                type="button"
+                onClick={() => router.push("/legal/privacy")}
+                className="underline"
+              >
+                Privacy
               </button>
             </p>
           </div>

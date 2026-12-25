@@ -168,7 +168,29 @@ export default function MorePage() {
                 </p>
               </button>
             </li>
-            <LinkRow label="Help & support" sub="Ask your admin or email itssnayak@gmail.com" />
+            <li>
+              <button
+                onClick={() => router.push("/legal/terms")}
+                className="w-full text-left px-4 py-3"
+              >
+                <p className="text-sm font-medium">Terms of Service</p>
+                <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                  How we agree to run the Service
+                </p>
+              </button>
+            </li>
+            <li>
+              <button
+                onClick={() => router.push("/legal/privacy")}
+                className="w-full text-left px-4 py-3"
+              >
+                <p className="text-sm font-medium">Privacy Policy</p>
+                <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                  What data we hold and how we handle it
+                </p>
+              </button>
+            </li>
+            <LinkRow label="Help & support" sub="Ask your admin for help" />
             <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
           </ul>
         </section>
