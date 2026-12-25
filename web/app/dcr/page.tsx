@@ -14,6 +14,7 @@ import {
 } from "@/lib/dcr";
 import { Visit, visitsApi } from "@/lib/visits";
 import { CLIENT_TYPE_LABEL } from "@/lib/clients";
+import { downloadAuthed } from "@/lib/download";
 
 export default function DcrPage() {
   const router = useRouter();
@@ -262,13 +263,24 @@ export default function DcrPage() {
           )}
         </section>
 
-        <button
-          onClick={exportXlsx}
-          disabled={exporting}
-          className="w-full h-12 rounded-2xl border border-[color:var(--primary)] text-[color:var(--primary)] font-medium disabled:opacity-50"
-        >
-          {exporting ? "Preparing…" : "Export & share XLSX"}
-        </button>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            onClick={exportXlsx}
+            disabled={exporting}
+            className="h-12 rounded-2xl border border-[color:var(--primary)] text-[color:var(--primary)] font-medium disabled:opacity-50"
+          >
+            {exporting ? "Preparing…" : "XLSX"}
+          </button>
+          <button
+            onClick={() => {
+              downloadAuthed(`/api/dcr-days/${date}/pdf`, `dcr-${date}.pdf`)
+                .catch((e) => setErr(e instanceof Error ? e.message : "Download failed"));
+            }}
+            className="h-12 rounded-2xl bg-[color:var(--primary)] text-white font-medium"
+          >
+            PDF ↓
+          </button>
+        </div>
       </div>
 
       {toast && (

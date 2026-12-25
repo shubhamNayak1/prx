@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { idString, isoDateTime, parseQuery } from '../lib/queryValidation';
 import { notify } from '../lib/notify';
+import { csvIso, toCsv } from '../lib/csv';
 
 const router = Router();
 router.use(requireAuth);
@@ -131,6 +132,115 @@ router.get('/', async (req, res) => {
     take: 500,
   });
   res.json({ visits });
+});
+
+/**
+ * CSV export of visits. Same role scoping as GET /: a field person gets
+ * their own visits; admins and managers get the manager's descendant subtree
+ * (or a specific `userId` within it). The window is bounded to at most
+ * 90 days so the export is bounded even without `from`/`to`.
+ */
+const visitsCsvQuery = z.object({
+  from: isoDateTime.optional(),
+  to: isoDateTime.optional(),
+  userId: idString.optional(),
+});
+router.get('/export.csv', async (req, res) => {
+  const q = parseQuery(req.query, visitsCsvQuery, res);
+  if (!q) return;
+
+  const from = q.from ? new Date(q.from) : new Date(Date.now() - 90 * 24 * 3600_000);
+  const to = q.to ? new Date(q.to) : new Date();
+  const where: any = { checkInAt: { gte: from, lte: to } };
+
+  if (req.auth!.role === Role.FIELD_PERSON) {
+    where.userId = req.auth!.userId;
+  } else if (q.userId) {
+    where.userId = q.userId;
+  } else {
+    const all = await prisma.user.findMany({
+      where: { companyId: req.auth!.companyId, isActive: true },
+      select: { id: true, managerId: true },
+    });
+    const ids = new Set<string>();
+    const collect = (m: string) => {
+      for (const u of all) if (u.managerId === m) { ids.add(u.id); collect(u.id); }
+    };
+    collect(req.auth!.userId);
+    where.userId = { in: Array.from(ids) };
+  }
+
+  const [visits, managerIdx] = await Promise.all([
+    prisma.visit.findMany({
+      where,
+      orderBy: { checkInAt: 'asc' },
+      include: {
+        client: { select: { name: true, type: true, city: true } },
+        user: { select: { name: true, employeeCode: true } },
+      },
+      take: 10_000,
+    }),
+    prisma.user.findMany({
+      where: { companyId: req.auth!.companyId },
+      select: { id: true, name: true },
+    }),
+  ]);
+  const nameById = new Map(managerIdx.map((u) => [u.id, u.name]));
+
+  const header = [
+    'Check-in at', 'Employee code', 'Rep',
+    'Client', 'Client type', 'City',
+    'Check-in lat', 'Check-in lng',
+    'Check-out at', 'Check-out lat', 'Check-out lng',
+    'Duration (min)',
+    'Products discussed', 'Notes',
+    'POB', 'Order value',
+    'Payment collected', 'Expiry', 'Breakage', 'Overdue',
+    'Joint work', 'Joint with', 'Joint status',
+  ];
+  const rows = visits.map((v) => {
+    const durationMin =
+      v.checkOutAt
+        ? Math.round((new Date(v.checkOutAt).getTime() - new Date(v.checkInAt).getTime()) / 60000)
+        : '';
+    const jointStatus = !v.isJointWork
+      ? ''
+      : v.jointWorkApproved === null
+        ? 'pending'
+        : v.jointWorkApproved
+          ? 'approved'
+          : 'rejected';
+    return [
+      csvIso(v.checkInAt),
+      v.user.employeeCode ?? '',
+      v.user.name,
+      v.client.name,
+      v.client.type,
+      v.client.city ?? '',
+      v.checkInLat ?? '', v.checkInLng ?? '',
+      csvIso(v.checkOutAt),
+      v.checkOutLat ?? '', v.checkOutLng ?? '',
+      durationMin,
+      (v.productsDiscussed ?? []).join('; '),
+      v.notes ?? '',
+      v.pobValue ?? '', v.orderValue ?? '',
+      v.paymentCollected ?? '', v.expiryAmount ?? '',
+      v.breakageAmount ?? '', v.overdueOutstanding ?? '',
+      v.isJointWork ? 'yes' : 'no',
+      v.jointWithUserId ? (nameById.get(v.jointWithUserId) ?? '') : '',
+      jointStatus,
+    ];
+  });
+
+  const csv = toCsv(header, rows);
+  const fromLabel = from.toISOString().slice(0, 10);
+  const toLabel = to.toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="visits-${fromLabel}_${toLabel}.csv"`,
+  );
+  res.send(csv);
 });
 
 /**

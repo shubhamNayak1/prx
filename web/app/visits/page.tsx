@@ -10,6 +10,7 @@ import { navForRole } from "@/lib/nav";
 import { ApiError } from "@/lib/api";
 import { Visit, visitsApi } from "@/lib/visits";
 import { CLIENT_TYPE_SHORT } from "@/lib/clients";
+import { downloadAuthed } from "@/lib/download";
 
 export default function VisitsPage() {
   return (
@@ -64,21 +65,33 @@ function VisitsInner() {
           title={repName ? `${repName}'s visits` : "Today's visits"}
           subtitle={`${stats.done} done · ${stats.open} open`}
           trailing={
-            filterUserId ? (
+            <div className="flex items-center gap-2">
               <button
-                onClick={() => router.push("/team")}
+                onClick={() => {
+                  const qs = filterUserId ? `?userId=${filterUserId}` : "";
+                  downloadAuthed(`/api/visits/export.csv${qs}`, "visits.csv")
+                    .catch((e) => setErr(e instanceof Error ? e.message : "Download failed"));
+                }}
                 className="text-xs text-[color:var(--primary)] font-medium"
               >
-                ← Team
+                CSV ↓
               </button>
-            ) : (
-              <button
-                onClick={() => router.push("/home")}
-                className="text-xs text-[color:var(--primary)] font-medium"
-              >
-                Home
-              </button>
-            )
+              {filterUserId ? (
+                <button
+                  onClick={() => router.push("/team")}
+                  className="text-xs text-[color:var(--primary)] font-medium"
+                >
+                  ← Team
+                </button>
+              ) : (
+                <button
+                  onClick={() => router.push("/home")}
+                  className="text-xs text-[color:var(--primary)] font-medium"
+                >
+                  Home
+                </button>
+              )}
+            </div>
           }
         />
       }

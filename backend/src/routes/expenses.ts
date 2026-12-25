@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { dateOnly, idString, parseQuery } from '../lib/queryValidation';
 import { notify } from '../lib/notify';
+import { csvDateOnly, toCsv } from '../lib/csv';
 
 const router = Router();
 router.use(requireAuth);
@@ -109,6 +110,79 @@ router.get('/', async (req, res) => {
     take: 500,
   });
   res.json({ expenses });
+});
+
+/**
+ * CSV export of expenses. Same scoping as GET /; the window defaults to the
+ * last 90 days. Columns capture every field used on /approvals and the
+ * TA-specific breakdown so finance can audit distance-based claims.
+ */
+router.get('/export.csv', async (req, res) => {
+  const q = parseQuery(req.query, expensesListQuery, res);
+  if (!q) return;
+
+  const from = q.from ? new Date(q.from) : new Date(Date.now() - 90 * 24 * 3600_000);
+  const to = q.to ? new Date(q.to) : new Date();
+  const where: any = { date: { gte: from, lte: to } };
+  if (q.status) where.status = q.status;
+
+  if (req.auth!.role === Role.FIELD_PERSON) {
+    where.userId = req.auth!.userId;
+  } else if (q.userId) {
+    where.userId = q.userId;
+  } else {
+    const all = await prisma.user.findMany({
+      where: { companyId: req.auth!.companyId, isActive: true },
+      select: { id: true, managerId: true },
+    });
+    const ids = new Set<string>();
+    const collect = (m: string) => {
+      for (const u of all) if (u.managerId === m) { ids.add(u.id); collect(u.id); }
+    };
+    collect(req.auth!.userId);
+    where.userId = { in: Array.from(ids) };
+  }
+
+  const expenses = await prisma.expense.findMany({
+    where,
+    orderBy: { date: 'asc' },
+    include: {
+      user: { select: { name: true, employeeCode: true } },
+    },
+    take: 10_000,
+  });
+
+  const header = [
+    'Date', 'Employee code', 'Rep',
+    'Type', 'Category', 'Amount (₹)',
+    'From', 'To', 'Distance (km)', 'Mode',
+    'Remarks', 'Status', 'Bill photo',
+  ];
+  const rows = expenses.map((e) => [
+    csvDateOnly(e.date),
+    e.user.employeeCode ?? '',
+    e.user.name,
+    e.type,
+    e.category ?? '',
+    Number(e.amount),
+    e.fromLocation ?? '',
+    e.toLocation ?? '',
+    e.distanceKm ?? '',
+    e.modeOfTravel ?? '',
+    e.remarks ?? '',
+    e.status,
+    e.billPhoto ?? '',
+  ]);
+
+  const csv = toCsv(header, rows);
+  const fromLabel = from.toISOString().slice(0, 10);
+  const toLabel = to.toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="expenses-${fromLabel}_${toLabel}.csv"`,
+  );
+  res.send(csv);
 });
 
 const reviewSchema = z.object({

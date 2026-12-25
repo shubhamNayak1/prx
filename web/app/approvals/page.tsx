@@ -13,6 +13,7 @@ import {
   expensesApi, jointWorkApi, tourPlansApi,
 } from "@/lib/approvals";
 import { CLIENT_TYPE_LABEL } from "@/lib/clients";
+import { downloadAuthed } from "@/lib/download";
 
 type Tab = "plans" | "expenses" | "joint";
 
@@ -106,12 +107,25 @@ export default function ApprovalsPage() {
           title="Approvals"
           subtitle={`${counts.plans + counts.expenses + counts.joint} pending`}
           trailing={
-            <button
-              onClick={() => router.push("/home")}
-              className="text-xs text-[color:var(--primary)] font-medium"
-            >
-              Home
-            </button>
+            <div className="flex items-center gap-2">
+              {tab === "expenses" && (
+                <button
+                  onClick={() => {
+                    downloadAuthed(`/api/expenses/export.csv`, "expenses.csv")
+                      .catch((e) => setErr(e instanceof Error ? e.message : "Download failed"));
+                  }}
+                  className="text-xs text-[color:var(--primary)] font-medium"
+                >
+                  CSV ↓
+                </button>
+              )}
+              <button
+                onClick={() => router.push("/home")}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Home
+              </button>
+            </div>
           }
         />
       }

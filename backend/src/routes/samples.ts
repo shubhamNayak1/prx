@@ -4,6 +4,7 @@ import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { idString, monthString, parseQuery } from '../lib/queryValidation';
+import { csvCell } from '../lib/csv';
 
 const router = Router();
 router.use(requireAuth);
@@ -353,12 +354,6 @@ router.get(
     res.send(csv);
   },
 );
-
-function csvCell(v: string): string {
-  // Escape per RFC 4180: wrap in quotes if it contains comma, quote, or newline; double any quotes.
-  if (/[",\r\n]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
-  return v;
-}
 
 // ───────── Balance (MR's current stock) ─────────
 
