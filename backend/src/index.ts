@@ -1,7 +1,10 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import type { Prisma } from '@prisma/client';
 import { clientIp, rateLimit } from './middleware/rateLimit';
+import { prisma } from './lib/prisma';
+import { errorHandler, recordSlowQuery, requestLogger } from './lib/logger';
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
 import attendanceRoutes from './routes/attendance';
@@ -21,6 +24,22 @@ import companyRoutes from './routes/company';
 import dcrDayRoutes from './routes/dcr-days';
 import reportRoutes from './routes/reports';
 import notificationRoutes from './routes/notifications';
+import adminLogRoutes from './routes/admin-logs';
+
+// Wire Prisma's query event stream into the slow-query logger. The threshold
+// is read inside recordSlowQuery via env, so there's no double-sourcing.
+const SLOW_QUERY_MS = Number(process.env.SLOW_QUERY_MS) || 250;
+prisma.$on('query', (e: Prisma.QueryEvent) => {
+  if (e.duration < SLOW_QUERY_MS) return;
+  void recordSlowQuery({ durationMs: e.duration, query: e.query, params: e.params });
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[unhandledRejection]', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('[uncaughtException]', err);
+});
 
 const app = express();
 
@@ -37,6 +56,7 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '5mb' }));
+app.use(requestLogger);
 
 // Basic security headers. We don't need a CSP here — the API serves JSON and
 // one static /uploads tree — so this is kept to the headers that matter for
@@ -55,6 +75,18 @@ app.use((_req, res, next) => {
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'fieldpharma-api' }));
+
+// Deeper health: pings the DB with a trivial query. Used by uptime monitors
+// to distinguish "node up" from "DB reachable". Treats any error as unhealthy.
+app.get('/healthz', async (_req, res) => {
+  try {
+    await prisma.$queryRawUnsafe('SELECT 1');
+    res.json({ ok: true, service: 'fieldpharma-api', db: 'up', at: new Date().toISOString() });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    res.status(503).json({ ok: false, db: 'down', error: msg });
+  }
+});
 
 // Default per-IP rate limit on every /api route. Auth routes layer their own
 // stricter limits on top. 600/min covers a busy field rep + light background
@@ -87,6 +119,9 @@ app.use('/api/company', companyRoutes);
 app.use('/api/dcr-days', dcrDayRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/admin/logs', adminLogRoutes);
+
+app.use(errorHandler);
 
 const port = Number(process.env.PORT) || 4000;
 app.listen(port, () => {

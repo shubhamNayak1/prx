@@ -66,6 +66,19 @@ export default function MorePage() {
 
         <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm">
           <ul className="divide-y divide-[color:var(--surface-variant)]">
+            {user.role === "ADMIN" && (
+              <li>
+                <button
+                  onClick={() => router.push("/admin/logs")}
+                  className="w-full text-left px-4 py-3"
+                >
+                  <p className="text-sm font-medium">Server logs</p>
+                  <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-0.5">
+                    Errors + slow queries from the API
+                  </p>
+                </button>
+              </li>
+            )}
             <LinkRow label="Help & support" sub="Ask your admin or email itssnayak@gmail.com" />
             <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
           </ul>

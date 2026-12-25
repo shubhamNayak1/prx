@@ -479,3 +479,39 @@ model Notification {
   @@index([userId, readAt, createdAt])
   @@index([userId, createdAt])
 }
+
+// ───────────────────────── Observability ─────────────────────────
+
+/// Server-side error log: 5xx responses and unhandled rejections land here.
+/// Kept thin: the ring is pruned by a periodic DELETE in the request middleware
+/// once it exceeds LOG_RING_MAX rows (see lib/logger.ts). NOT a general request
+/// log — successful 2xx responses go to stdout only.
+model ErrorLog {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  requestId  String?
+  userId     String?  // signed-in user at the time, if any
+  method     String   // "GET", "POST", ...
+  path       String   // "/api/visits"
+  status     Int      // 500, 503, 0 (unhandled)
+  message    String   // first line of the error
+  stack      String?  // truncated to 4096 chars
+  ip         String?
+  userAgent  String?
+
+  @@index([at])
+  @@index([path, at])
+}
+
+/// Prisma queries that took longer than SLOW_QUERY_MS. Pruned by the same
+/// ring policy as ErrorLog.
+model SlowQueryLog {
+  id         String   @id @default(cuid())
+  at         DateTime @default(now())
+  durationMs Int
+  query      String   // SQL, truncated to 2048 chars
+  params     String?  // JSON-ish, truncated
+
+  @@index([at])
+  @@index([durationMs])
+}
