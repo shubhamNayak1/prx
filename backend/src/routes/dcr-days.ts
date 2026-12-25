@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
+import { dateOnly as dateOnlySchema, idString, parseQuery } from '../lib/queryValidation';
 
 const router = Router();
 router.use(requireAuth);
@@ -24,9 +25,17 @@ const upsertSchema = z.object({
   dfrNo: z.number().int().optional().nullable(),
 });
 
+const dcrListQuery = z.object({
+  from: dateOnlySchema.optional(),
+  to: dateOnlySchema.optional(),
+  userId: idString.optional(),
+});
+
 // GET /api/dcr-days?from=YYYY-MM-DD&to=YYYY-MM-DD[&userId=…]
 router.get('/', async (req, res) => {
-  const { from, to, userId } = req.query as { from?: string; to?: string; userId?: string };
+  const q = parseQuery(req.query, dcrListQuery, res);
+  if (!q) return;
+  const { from, to, userId } = q;
 
   let targetUserId = req.auth!.userId;
   if (userId && userId !== req.auth!.userId) {

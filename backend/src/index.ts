@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import { clientIp, rateLimit } from './middleware/rateLimit';
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
 import attendanceRoutes from './routes/attendance';
@@ -25,13 +26,46 @@ const app = express();
 // Trust the first proxy hop (Render / nginx / Cloudflare) so req.ip and
 // x-forwarded-for reflect the real client, which the rate limiter keys off.
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
 
-app.use(cors({ origin: process.env.CORS_ORIGIN || '*', credentials: true }));
+app.use(
+  cors({
+    origin: process.env.CORS_ORIGIN || '*',
+    credentials: true,
+    exposedHeaders: ['Content-Disposition'],
+  }),
+);
 app.use(express.json({ limit: '5mb' }));
+
+// Basic security headers. We don't need a CSP here — the API serves JSON and
+// one static /uploads tree — so this is kept to the headers that matter for
+// an API: no MIME sniffing, no framing, strict referrer, and HSTS once the
+// deploy is behind HTTPS.
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
 
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'fieldpharma-api' }));
+
+// Default per-IP rate limit on every /api route. Auth routes layer their own
+// stricter limits on top. 600/min covers a busy field rep + light background
+// polling without ever noticing the ceiling; an attacker brute-forcing a
+// list endpoint hits it fast.
+const apiLimiter = rateLimit({
+  windowMs: 60_000,
+  max: 600,
+  keyBy: clientIp,
+  message: 'Too many requests.',
+});
+app.use('/api', apiLimiter);
 
 app.use('/api/signup', signupRoutes);
 app.use('/api/billing', billingRoutes);

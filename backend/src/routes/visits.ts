@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
+import { idString, isoDateTime, parseQuery } from '../lib/queryValidation';
 
 const router = Router();
 router.use(requireAuth);
@@ -65,8 +66,16 @@ router.post('/', async (req, res) => {
   res.status(201).json({ visit });
 });
 
+const visitsListQuery = z.object({
+  from: isoDateTime.optional(),
+  to: isoDateTime.optional(),
+  userId: idString.optional(),
+});
+
 router.get('/', async (req, res) => {
-  const { from, to, userId } = req.query as { from?: string; to?: string; userId?: string };
+  const q = parseQuery(req.query, visitsListQuery, res);
+  if (!q) return;
+  const { from, to, userId } = q;
   const where: any = {};
   if (from && to) where.checkInAt = { gte: new Date(from), lte: new Date(to) };
 

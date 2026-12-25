@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { idString, monthString, parseQuery } from '../lib/queryValidation';
 
 const router = Router();
 router.use(requireAuth);
@@ -102,10 +103,14 @@ router.post('/issues', requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONA
   res.status(201).json({ issue });
 });
 
+const issuesListQuery = z.object({ userId: idString.optional() });
+
 router.get('/issues', async (req, res) => {
+  const q = parseQuery(req.query, issuesListQuery, res);
+  if (!q) return;
   const where: any = {};
   if (req.auth!.role === Role.FIELD_PERSON) where.userId = req.auth!.userId;
-  else if (req.query.userId) where.userId = req.query.userId;
+  else if (q.userId) where.userId = q.userId;
 
   const issues = await prisma.sampleIssue.findMany({
     where,
@@ -160,15 +165,18 @@ router.post('/distributions', async (req, res) => {
 
 // ───────── Monthly report (admin + managers) ─────────
 
+const reportQuery = z.object({ month: monthString });
+
 router.get(
   '/report',
   requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONAL_MANAGER),
   async (req, res) => {
-    const monthStr = (req.query.month as string | undefined) ?? '';
-    const match = /^(\d{4})-(\d{2})$/.exec(monthStr);
-    if (!match) return res.status(400).json({ error: 'month must be YYYY-MM' });
-    const year = Number(match[1]);
-    const month = Number(match[2]);
+    const q = parseQuery(req.query, reportQuery, res);
+    if (!q) return;
+    const monthStr = q.month;
+    const [y, m] = monthStr.split('-');
+    const year = Number(y);
+    const month = Number(m);
     const from = new Date(Date.UTC(year, month - 1, 1));
     const to = new Date(Date.UTC(year, month, 1));
 
@@ -258,11 +266,12 @@ router.get(
   '/report.csv',
   requireRole(Role.ADMIN, Role.SENIOR_MANAGER, Role.REGIONAL_MANAGER),
   async (req, res) => {
-    const monthStr = (req.query.month as string | undefined) ?? '';
-    const match = /^(\d{4})-(\d{2})$/.exec(monthStr);
-    if (!match) return res.status(400).json({ error: 'month must be YYYY-MM' });
-    const year = Number(match[1]);
-    const month = Number(match[2]);
+    const q = parseQuery(req.query, reportQuery, res);
+    if (!q) return;
+    const monthStr = q.month;
+    const [y, m] = monthStr.split('-');
+    const year = Number(y);
+    const month = Number(m);
     const from = new Date(Date.UTC(year, month - 1, 1));
     const to = new Date(Date.UTC(year, month, 1));
 

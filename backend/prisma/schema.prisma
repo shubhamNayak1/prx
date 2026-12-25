@@ -282,6 +282,7 @@ model Visit {
 
   @@index([userId, checkInAt])
   @@index([clientId])
+  @@index([jointWithUserId, jointWorkApproved])
 }
 
 // ───────────────────────── DCR day metadata ─────────────────────────
@@ -399,6 +400,9 @@ model SampleDistribution {
   distributedAt DateTime    @default(now())
   actionLat     Float?      // Rep's GPS at the moment of distribution
   actionLng     Float?
+
+  @@index([userId, distributedAt])
+  @@index([sampleIssueId])
 }
 
 // ───────────────────────── E-Detailing ─────────────────────────

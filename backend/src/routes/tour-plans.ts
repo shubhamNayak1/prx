@@ -3,13 +3,22 @@ import { z } from 'zod';
 import { Role, TourPlanStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { dateOnly, idString, parseQuery } from '../lib/queryValidation';
 
 const router = Router();
 router.use(requireAuth);
 
+const plansListQuery = z.object({
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  userId: idString.optional(),
+});
+
 // MR: own plans for date range. Manager/Admin: their downstream MRs' plans.
 router.get('/', async (req, res) => {
-  const { from, to, userId } = req.query as { from?: string; to?: string; userId?: string };
+  const q = parseQuery(req.query, plansListQuery, res);
+  if (!q) return;
+  const { from, to, userId } = q;
   const dateFilter =
     from && to
       ? { date: { gte: new Date(from), lte: new Date(to) } }

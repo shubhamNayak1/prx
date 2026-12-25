@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Role, ExpenseType, ExpenseStatus } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
+import { dateOnly, idString, parseQuery } from '../lib/queryValidation';
 
 const router = Router();
 router.use(requireAuth);
@@ -48,10 +49,17 @@ router.post('/', async (req, res) => {
   res.status(201).json({ expense });
 });
 
+const expensesListQuery = z.object({
+  from: dateOnly.optional(),
+  to: dateOnly.optional(),
+  status: z.nativeEnum(ExpenseStatus).optional(),
+  userId: idString.optional(),
+});
+
 router.get('/', async (req, res) => {
-  const { from, to, status, userId } = req.query as {
-    from?: string; to?: string; status?: ExpenseStatus; userId?: string;
-  };
+  const q = parseQuery(req.query, expensesListQuery, res);
+  if (!q) return;
+  const { from, to, status, userId } = q;
 
   const where: any = {};
   if (from && to) where.date = { gte: new Date(from), lte: new Date(to) };
