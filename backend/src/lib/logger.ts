@@ -1,6 +1,15 @@
 import { randomUUID } from 'crypto';
+import { AsyncLocalStorage } from 'async_hooks';
 import type { Request, Response, NextFunction } from 'express';
 import { prisma } from './prisma';
+
+/** Per-request store so the Prisma query hook can stamp slow-query rows with
+ *  the tenant that triggered them. Set by requestLogger, read by
+ *  recordSlowQuery. Unauthenticated requests leave companyId undefined. */
+const requestStore = new AsyncLocalStorage<{ companyId?: string }>();
+export function withRequestStore<T>(ctx: { companyId?: string }, fn: () => T): T {
+  return requestStore.run(ctx, fn);
+}
 
 /**
  * Lightweight request / error / slow-query logging.
@@ -27,7 +36,10 @@ declare module 'express-serve-static-core' {
   }
 }
 
-/** Attach requestId + startedAt; emit one stdout line on finish. */
+/** Attach requestId + startedAt; emit one stdout line on finish. The whole
+ *  request handler runs inside an AsyncLocalStorage context so downstream
+ *  Prisma queries can be tagged with the caller's companyId. Auth has not
+ *  run yet here, so the ctx starts empty; requireAuth back-fills it. */
 export function requestLogger(req: Request, res: Response, next: NextFunction) {
   req.requestId = randomUUID();
   req.startedAt = Date.now();
@@ -44,7 +56,14 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
     }
   });
 
-  next();
+  requestStore.run({}, next);
+}
+
+/** Called by requireAuth once it has decoded the JWT: puts the tenant into
+ *  the current async context so the Prisma query hook can read it. */
+export function tagCurrentRequestCompany(companyId: string) {
+  const ctx = requestStore.getStore();
+  if (ctx) ctx.companyId = companyId;
 }
 
 /** Global error handler: logs stack to stdout and persists a row. */
@@ -67,6 +86,7 @@ export function errorHandler(
   if (status >= 500) {
     void recordError({
       requestId: req.requestId,
+      companyId: req.auth?.companyId,
       userId: req.auth?.userId,
       method: req.method,
       path: req.originalUrl,
@@ -85,6 +105,7 @@ export function errorHandler(
 
 export async function recordError(input: {
   requestId?: string;
+  companyId?: string;
   userId?: string;
   method: string;
   path: string;
@@ -108,8 +129,10 @@ export async function recordSlowQuery(input: {
   params?: string;
 }): Promise<void> {
   try {
+    const companyId = requestStore.getStore()?.companyId;
     await prisma.slowQueryLog.create({
       data: {
+        companyId,
         durationMs: input.durationMs,
         query: input.query.slice(0, 2048),
         params: input.params?.slice(0, 2048),

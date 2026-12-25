@@ -13,21 +13,29 @@ const listQuery = z.object({
   minDurationMs: z.coerce.number().int().min(0).optional(),
 });
 
+/** All three routes are tenant-scoped: an Admin can only see their own
+ *  company's rows. Rows with companyId = null (unauthenticated requests —
+ *  login, signup, /healthz) are never exposed to any tenant admin. */
 router.get('/errors', async (req, res) => {
   const q = parseQuery(req.query, listQuery, res);
   if (!q) return;
+  const where = { companyId: req.auth!.companyId };
   const errors = await prisma.errorLog.findMany({
+    where,
     orderBy: { at: 'desc' },
     take: q.limit ?? 100,
   });
-  const total = await prisma.errorLog.count();
+  const total = await prisma.errorLog.count({ where });
   res.json({ errors, total });
 });
 
 router.get('/slow', async (req, res) => {
   const q = parseQuery(req.query, listQuery, res);
   if (!q) return;
-  const where = q.minDurationMs != null ? { durationMs: { gte: q.minDurationMs } } : {};
+  const where = {
+    companyId: req.auth!.companyId,
+    ...(q.minDurationMs != null ? { durationMs: { gte: q.minDurationMs } } : {}),
+  };
   const slow = await prisma.slowQueryLog.findMany({
     where,
     orderBy: { at: 'desc' },
@@ -38,14 +46,15 @@ router.get('/slow', async (req, res) => {
 });
 
 /** Quick summary tile for the admin dashboard. */
-router.get('/summary', async (_req, res) => {
+router.get('/summary', async (req, res) => {
   const since = new Date(Date.now() - 24 * 3600_000);
+  const tenant = { companyId: req.auth!.companyId };
   const [errorsLast24, slowLast24, latestError, slowMedian] = await Promise.all([
-    prisma.errorLog.count({ where: { at: { gte: since } } }),
-    prisma.slowQueryLog.count({ where: { at: { gte: since } } }),
-    prisma.errorLog.findFirst({ orderBy: { at: 'desc' } }),
+    prisma.errorLog.count({ where: { ...tenant, at: { gte: since } } }),
+    prisma.slowQueryLog.count({ where: { ...tenant, at: { gte: since } } }),
+    prisma.errorLog.findFirst({ where: tenant, orderBy: { at: 'desc' } }),
     prisma.slowQueryLog.aggregate({
-      where: { at: { gte: since } },
+      where: { ...tenant, at: { gte: since } },
       _avg: { durationMs: true },
       _max: { durationMs: true },
     }),

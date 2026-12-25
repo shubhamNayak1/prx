@@ -490,6 +490,8 @@ model ErrorLog {
   id         String   @id @default(cuid())
   at         DateTime @default(now())
   requestId  String?
+  companyId  String?  // tenant the request was scoped to, if any. Null for
+                      // unauthenticated requests (login, signup, /healthz).
   userId     String?  // signed-in user at the time, if any
   method     String   // "GET", "POST", ...
   path       String   // "/api/visits"
@@ -501,6 +503,7 @@ model ErrorLog {
 
   @@index([at])
   @@index([path, at])
+  @@index([companyId, at])
 }
 
 /// Prisma queries that took longer than SLOW_QUERY_MS. Pruned by the same
@@ -508,10 +511,12 @@ model ErrorLog {
 model SlowQueryLog {
   id         String   @id @default(cuid())
   at         DateTime @default(now())
+  companyId  String?  // tenant whose request triggered this query, if known
   durationMs Int
   query      String   // SQL, truncated to 2048 chars
   params     String?  // JSON-ish, truncated
 
   @@index([at])
   @@index([durationMs])
+  @@index([companyId, at])
 }
