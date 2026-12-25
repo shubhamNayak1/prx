@@ -126,9 +126,17 @@ function VisitsInner() {
               const t = v.client?.type;
               return (
                 <li key={v.id} className="px-3 py-3 flex items-start gap-3">
-                  <div className="w-9 h-9 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-sm font-semibold flex items-center justify-center shrink-0">
-                    {(v.client?.name ?? "?").slice(0, 1).toUpperCase()}
-                  </div>
+                  {v.photoUrl ? (
+                    <img
+                      src={v.photoUrl}
+                      alt=""
+                      className="w-9 h-9 rounded-lg object-cover shrink-0"
+                    />
+                  ) : (
+                    <div className="w-9 h-9 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-sm font-semibold flex items-center justify-center shrink-0">
+                      {(v.client?.name ?? "?").slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <p className="font-medium truncate">{v.client?.name ?? "Unknown client"}</p>
                     <p className="text-xs text-[color:var(--on-surface-variant)] truncate">

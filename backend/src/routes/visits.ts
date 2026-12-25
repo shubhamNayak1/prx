@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/auth';
 import { idString, isoDateTime, parseQuery } from '../lib/queryValidation';
 import { notify } from '../lib/notify';
 import { csvIso, toCsv } from '../lib/csv';
+import { signedGetUrl, belongsToCompany, s3Configured } from '../lib/s3';
 
 const router = Router();
 router.use(requireAuth);
@@ -29,6 +30,7 @@ const visitSchema = z.object({
   breakageAmount: z.number().optional().nullable(),
   overdueOutstanding: z.number().optional().nullable(),
   orderValue: z.number().optional().nullable(),
+  photoKey: z.string().max(256).optional().nullable(),
 });
 
 router.post('/', async (req, res) => {
@@ -42,6 +44,12 @@ router.post('/', async (req, res) => {
     where: { id: data.clientId, companyId: req.auth!.companyId },
   });
   if (!client) return res.status(404).json({ error: 'Client not found' });
+
+  // Guard: a photoKey from another tenant would let one company read
+  // another's photos via the signed URL we return on read. Reject hard.
+  if (data.photoKey && !belongsToCompany(data.photoKey, req.auth!.companyId)) {
+    return res.status(400).json({ error: 'Invalid photoKey' });
+  }
 
   const visit = await prisma.visit.create({
     data: {
@@ -63,6 +71,7 @@ router.post('/', async (req, res) => {
       breakageAmount: data.breakageAmount ?? null,
       overdueOutstanding: data.overdueOutstanding ?? null,
       orderValue: data.orderValue ?? null,
+      photoKey: data.photoKey ?? null,
     },
   });
 
@@ -131,7 +140,18 @@ router.get('/', async (req, res) => {
     },
     take: 500,
   });
-  res.json({ visits });
+
+  // Attach a short-lived presigned GET URL for each visit's photo so
+  // the client can <img src> it directly. Signing is a local crypto op
+  // (no S3 round-trip), so Promise.all over the page is safe.
+  const withPhoto = s3Configured()
+    ? await Promise.all(visits.map(async (v) => ({
+        ...v,
+        photoUrl: v.photoKey ? await signedGetUrl(v.photoKey) : null,
+      })))
+    : visits.map((v) => ({ ...v, photoUrl: null as string | null }));
+
+  res.json({ visits: withPhoto });
 });
 
 /**

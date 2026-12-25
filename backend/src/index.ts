@@ -8,7 +8,7 @@ import { errorHandler, recordSlowQuery, requestLogger } from './lib/logger';
 import authRoutes from './routes/auth';
 import userRoutes from './routes/users';
 import attendanceRoutes from './routes/attendance';
-import uploadRoutes, { UPLOAD_DIR } from './routes/uploads';
+import uploadRoutes from './routes/uploads';
 import clientRoutes from './routes/clients';
 import tourPlanRoutes from './routes/tour-plans';
 import visitRoutes from './routes/visits';
@@ -58,10 +58,9 @@ app.use(
 app.use(express.json({ limit: '5mb' }));
 app.use(requestLogger);
 
-// Basic security headers. We don't need a CSP here — the API serves JSON and
-// one static /uploads tree — so this is kept to the headers that matter for
-// an API: no MIME sniffing, no framing, strict referrer, and HSTS once the
-// deploy is behind HTTPS.
+// Basic security headers. The API serves JSON only; photo bytes live on S3
+// and are reached via short-lived presigned URLs that the client <img>s
+// directly, so we don't need a CSP or a static tree here.
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -71,8 +70,6 @@ app.use((_req, res, next) => {
   }
   next();
 });
-
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
 
 app.get('/health', (_req, res) => res.json({ ok: true, service: 'fieldpharma-api' }));
 

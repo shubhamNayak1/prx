@@ -25,6 +25,8 @@ export type Visit = {
   breakageAmount?: number | null;
   overdueOutstanding?: number | null;
   orderValue?: number | null;
+  photoKey?: string | null;
+  photoUrl?: string | null;
   createdAt: string;
   client?: Pick<Client, "id" | "name" | "type" | "speciality" | "address" | "city" | "phone">;
   user?: { id: string; name: string };
@@ -48,6 +50,7 @@ export type VisitInput = {
   breakageAmount?: number | null;
   overdueOutstanding?: number | null;
   orderValue?: number | null;
+  photoKey?: string | null;
 };
 
 export const visitsApi = {

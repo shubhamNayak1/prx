@@ -277,6 +277,9 @@ model Visit {
   breakageAmount      Decimal?  @db.Decimal(12, 2)
   overdueOutstanding  Decimal?  @db.Decimal(12, 2)
   orderValue          Decimal?  @db.Decimal(12, 2)
+  // S3 key of the field rep's proof-of-visit photo (one per visit).
+  // Shape: <companyId>/<YYYY>/<MM>/<uuid>.<ext>. null when no photo attached.
+  photoKey            String?
   createdAt           DateTime  @default(now())
 
   sampleDistributions SampleDistribution[]

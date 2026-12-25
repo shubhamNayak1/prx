@@ -12,6 +12,7 @@ import {
 import { User, usersApi } from "@/lib/users";
 import { captureGeo, visitsApi } from "@/lib/visits";
 import { SampleBalanceRow, samplesApi } from "@/lib/samples";
+import { PhotoPicker } from "@/components/PhotoPicker";
 
 export default function NewVisitPage() {
   return (
@@ -177,6 +178,7 @@ function VisitCaptureForm({
   const [err, setErr] = useState<string | null>(null);
   const [balance, setBalance] = useState<SampleBalanceRow[]>([]);
   const [sampleGiven, setSampleGiven] = useState<Record<string, string>>({});
+  const [photo, setPhoto] = useState<{ key: string; previewUrl: string } | null>(null);
 
   const stockistMode = client.type === "STOCKIST";
 
@@ -244,6 +246,7 @@ function VisitCaptureForm({
         overdueOutstanding: stockistMode ? toMoney(overdueOutstanding) : null,
         isJointWork: isJoint,
         jointWithUserId: isJoint ? jointWithUserId || undefined : undefined,
+        photoKey: photo?.key ?? null,
       });
 
       const toGive = Object.entries(sampleGiven)
@@ -315,6 +318,10 @@ function VisitCaptureForm({
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
+      </Field>
+
+      <Field label="Visit photo (optional)">
+        <PhotoPicker value={photo} onChange={setPhoto} disabled={busy} />
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
