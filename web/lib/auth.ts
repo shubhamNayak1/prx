@@ -6,6 +6,7 @@ export type AuthUser = {
   email: string;
   role: "ADMIN" | "SENIOR_MANAGER" | "REGIONAL_MANAGER" | "FIELD_PERSON";
   companyId?: string;
+  companyName?: string | null;
   phone?: string | null;
 };
 

@@ -56,7 +56,7 @@ export function NotificationBell() {
 
   return (
     <button
-      aria-label={unread > 0 ? `${unread} unread notifications` : "Notifications"}
+      aria-label={unread > 0 ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "Notifications"}
       onClick={() => router.push("/notifications")}
       className="relative w-9 h-9 rounded-full flex items-center justify-center hover:bg-[color:var(--surface-variant)]"
     >

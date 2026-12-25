@@ -267,32 +267,46 @@ function tilesForRole(
   role: AuthUser["role"],
   k: RoleSummary["kpis"],
 ): Array<{ label: string; value: string; sub?: string }> {
+  // Two "planned" numbers live in the app — tour-plan entries filed for
+  // today (callsPlannedToday) and the monthly visit target from MonthlyTarget.
+  // The KPIs here read tour-plan planning only; the target-based attainment
+  // sits in its own AttainmentCard. Labels are written to keep the two apart.
+  const todayVsPlan = k.callsPlannedToday > 0
+    ? { value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done · today's tour plan" }
+    : { value: String(k.callsToday), sub: "no tour plan filed" };
+  const monthVsPlan = k.monthPlanned > 0
+    ? `${k.attainmentPct}% vs plan`
+    : "no plan filed";
+  const expensesPendingCount = `${k.pendingExpensesCount} exp · ${k.pendingTourPlans} plans`;
+  const approvalsSub = `${k.pendingExpensesCount} expense${k.pendingExpensesCount === 1 ? "" : "s"} · ${k.pendingTourPlans} tour plan${k.pendingTourPlans === 1 ? "" : "s"}`;
+  void expensesPendingCount; // keep old variable name reserved for grep history
+
   if (role === "ADMIN") {
     return [
-      { label: "Billable users", value: String(k.billableUsers), sub: `${k.totalReps} field reps` },
-      { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps punched in" },
-      { label: "Visits this month", value: fmtNum(k.monthVisits), sub: `${k.attainmentPct}% attainment` },
+      { label: "Team members", value: String(k.billableUsers), sub: `${k.totalReps} field rep${k.totalReps === 1 ? "" : "s"}` },
+      { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps checked in" },
+      { label: "Visits this month", value: fmtNum(k.monthVisits), sub: monthVsPlan },
       { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: `₹${fmtNum(k.pendingExpensesAmount)} pending` },
-      { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: `${k.pendingExpensesCount} exp · ${k.pendingTourPlans} plans` },
-      { label: "Calls today", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
+      { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: approvalsSub },
+      { label: "Calls today", value: todayVsPlan.value, sub: todayVsPlan.sub },
     ];
   }
   if (role === "FIELD_PERSON") {
     return [
-      { label: "Today's visits", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
-      { label: "Attainment", value: `${k.attainmentPct}%`, sub: `${k.monthVisits}/${k.monthPlanned} this month` },
+      { label: "Today's visits", value: todayVsPlan.value, sub: todayVsPlan.sub },
+      { label: "Plan adherence", value: `${k.attainmentPct}%`, sub: k.monthPlanned > 0 ? `${k.monthVisits}/${k.monthPlanned} vs plan` : "no plan filed this month" },
       { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: k.pendingExpensesAmount > 0 ? `₹${fmtNum(k.pendingExpensesAmount)} pending` : "all cleared" },
       { label: "Pending expenses", value: String(k.pendingExpensesCount), sub: k.pendingExpensesCount === 0 ? "nothing waiting" : "with your manager" },
     ];
   }
   // SM / RM
   return [
-    { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps punched in" },
-    { label: "Calls today", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
-    { label: "Visits this month", value: fmtNum(k.monthVisits), sub: `${k.attainmentPct}% attainment` },
-    { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: `${k.pendingExpensesCount} exp · ${k.pendingTourPlans} plans` },
+    { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps checked in" },
+    { label: "Calls today", value: todayVsPlan.value, sub: todayVsPlan.sub },
+    { label: "Visits this month", value: fmtNum(k.monthVisits), sub: monthVsPlan },
+    { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: approvalsSub },
     { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: `₹${fmtNum(k.pendingExpensesAmount)} pending` },
-    { label: "Team size", value: String(k.totalUsers), sub: `${k.totalReps} field reps` },
+    { label: "Team size", value: String(k.totalUsers), sub: `${k.totalReps} field rep${k.totalReps === 1 ? "" : "s"}` },
   ];
 }
 
@@ -318,11 +332,16 @@ function TopPerformers({
     );
   }
   const max = Math.max(1, ...top.map((t) => t.monthVisits));
-  const title = role === "ADMIN"
-    ? "Top managers this month"
-    : top[0]?.role === "FIELD_PERSON"
-      ? "Top reps this month"
-      : "Top performers this month";
+  // If no one has logged a visit yet, the ranking is meaningless — label the
+  // card neutrally so the first row doesn't look like it's "winning" with 0%.
+  const anyActivity = top.some((t) => t.monthVisits > 0);
+  const title = !anyActivity
+    ? "Your team this month"
+    : role === "ADMIN"
+      ? "Top managers this month"
+      : top[0]?.role === "FIELD_PERSON"
+        ? "Top reps this month"
+        : "Top performers this month";
 
   return (
     <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
@@ -343,7 +362,8 @@ function TopPerformers({
                   <div className="flex justify-between items-baseline">
                     <p className="text-xs font-medium truncate">{t.name}</p>
                     <p className="text-[10px] text-[color:var(--on-surface-variant)] shrink-0 ml-2">
-                      {t.monthVisits} visits · {t.attainmentPct}%
+                      {t.monthVisits} visit{t.monthVisits === 1 ? "" : "s"}
+                      {t.attainmentPct > 0 && ` · ${t.attainmentPct}%`}
                     </p>
                   </div>
                   <div className="mt-1 h-1.5 rounded-full bg-[color:var(--surface-variant,#e5e7eb)] overflow-hidden">
@@ -693,8 +713,8 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Products", initial: "℞", href: "/products" },
       { label: "Orders", initial: "O", href: "/orders" },
       { label: "Targets", initial: "T", href: "/targets" },
-      { label: "Settings", initial: "S", href: "/settings" },
-      { label: "Samples", initial: "x", href: "/samples" },
+      { label: "Settings", initial: "⚙", href: "/settings" },
+      { label: "Samples", initial: "Sm", href: "/samples" },
     ];
   }
   // SM / RM
@@ -705,6 +725,6 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
     { label: "Attendance", initial: "@", href: "/attendance" },
     { label: "Products", initial: "℞", href: "/products" },
     { label: "Orders", initial: "O", href: "/orders" },
-    { label: "Samples", initial: "x", href: "/samples" },
+    { label: "Samples", initial: "Sm", href: "/samples" },
   ];
 }

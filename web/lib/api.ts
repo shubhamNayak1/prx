@@ -49,7 +49,7 @@ export const api = {
 
 export type SignedInUser = {
   id: string; name: string; email: string;
-  role: string; companyId?: string;
+  role: string; companyId?: string; companyName?: string | null;
 };
 
 export const authApi = {

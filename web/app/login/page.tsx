@@ -43,6 +43,7 @@ export default function LoginPage() {
                 email: res.user.email,
                 role: res.user.role as never,
                 companyId: res.user.companyId,
+                companyName: res.user.companyName ?? null,
               });
               router.replace("/home");
             } catch (e) {
@@ -101,6 +102,7 @@ export default function LoginPage() {
                   auth.set(res.token, {
                     id: res.user.id, name: res.user.name, email: res.user.email,
                     role: res.user.role as never, companyId: res.user.companyId,
+                    companyName: res.user.companyName ?? null,
                   });
                   router.replace("/home");
                 } catch (e2) {

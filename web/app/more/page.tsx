@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
 import * as outbox from "@/lib/outbox";
 import { navForRole, roleLabel } from "@/lib/nav";
+import { api } from "@/lib/api";
 
 const APP_VERSION = "0.8"; // Wave 9 — role guards + More
 
@@ -19,6 +20,20 @@ export default function MorePage() {
     const u = auth.getUser();
     if (!u) { router.replace("/login"); return; }
     setUser(u);
+    // If we don't have the human-readable company name cached yet, fetch it
+    // once and update the stored auth user. Older sessions registered before
+    // Wave 37 only stored companyId.
+    if (!u.companyName) {
+      api.get<{ user: AuthUser & { companyName?: string | null } }>("/api/auth/me")
+        .then(({ user: fresh }) => {
+          if (!fresh?.companyName) return;
+          const next = { ...u, companyName: fresh.companyName };
+          const token = auth.getToken();
+          if (token) auth.set(token, next);
+          setUser(next);
+        })
+        .catch(() => { /* non-fatal */ });
+    }
   }, [router]);
 
   if (!user) return null;
@@ -57,10 +72,12 @@ export default function MorePage() {
             <Row k="Name" v={user.name} />
             <Row k="Email" v={user.email} />
             <Row k="Role" v={roleLabel(user.role)} />
-            {user.companyId && <Row k="Company" v={user.companyId} />}
+            {user.companyName && <Row k="Company" v={user.companyName} />}
           </dl>
           <p className="text-[11px] text-[color:var(--on-surface-variant)] mt-3">
-            To change any of these, ask your admin from the People screen.
+            {user.role === "ADMIN"
+              ? "Your profile. Manage your team from the People screen."
+              : "To change any of these, ask your admin."}
           </p>
         </section>
 
@@ -190,7 +207,12 @@ export default function MorePage() {
                 </p>
               </button>
             </li>
-            <LinkRow label="Help & support" sub="Ask your admin for help" />
+            <LinkRow
+              label="Help & support"
+              sub={user.role === "ADMIN"
+                ? "support@baserastech.com"
+                : "Ask your admin for help"}
+            />
             <LinkRow label="About" sub={`Baserastech Field Pharma · v${APP_VERSION}`} />
           </ul>
         </section>

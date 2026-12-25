@@ -4,6 +4,15 @@ import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { BILLABLE_ROLES, isManager } from '../lib/roles';
 
+/** YYYY-MM-DD in the server's local timezone — so today's visit in India
+ *  stays in "today's bucket" even after toISOString() rolls past UTC midnight. */
+function localDateKey(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
 const router = Router();
 router.use(requireAuth);
 
@@ -118,14 +127,16 @@ router.get('/visits-trend', async (req, res) => {
     select: { checkInAt: true },
   });
 
-  // Bucket by day
+  // Bucket by day. Use local-date keys everywhere (YYYY-MM-DD in the
+  // server's timezone) — toISOString() rolls UTC-side midnight and would
+  // drop today's visits for anyone east of UTC like India.
   const buckets: Record<string, number> = {};
   for (let i = 0; i < 30; i++) {
     const d = new Date(since); d.setDate(d.getDate() + i);
-    buckets[d.toISOString().slice(0, 10)] = 0;
+    buckets[localDateKey(d)] = 0;
   }
   for (const v of visits) {
-    const k = v.checkInAt.toISOString().slice(0, 10);
+    const k = localDateKey(v.checkInAt);
     if (k in buckets) buckets[k] += 1;
   }
 

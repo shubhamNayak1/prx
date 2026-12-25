@@ -50,9 +50,15 @@ router.post('/login', loginLimiter, async (req, res) => {
   }
 
   const token = signToken({ userId: user.id, companyId: user.companyId, role: user.role });
+  const company = await prisma.company.findUnique({
+    where: { id: user.companyId }, select: { name: true },
+  });
   res.json({
     token,
-    user: { id: user.id, email: user.email, name: user.name, role: user.role, companyId: user.companyId },
+    user: {
+      id: user.id, email: user.email, name: user.name, role: user.role,
+      companyId: user.companyId, companyName: company?.name ?? null,
+    },
   });
 });
 
@@ -116,10 +122,14 @@ router.post('/google', googleLimiter, async (req, res) => {
   }
 
   const token = signToken({ userId: user.id, companyId: user.companyId, role: user.role });
+  const company = await prisma.company.findUnique({
+    where: { id: user.companyId }, select: { name: true },
+  });
   res.json({
     token,
     user: {
-      id: user.id, email: user.email, name: user.name, role: user.role, companyId: user.companyId,
+      id: user.id, email: user.email, name: user.name, role: user.role,
+      companyId: user.companyId, companyName: company?.name ?? null,
     },
   });
 });
@@ -331,9 +341,15 @@ router.get('/me', requireAuth, async (req, res) => {
       id: true, email: true, name: true, role: true, phone: true,
       companyId: true, grade: true, employeeCode: true, managerId: true,
       pinSetAt: true,
+      company: { select: { name: true } },
     },
   });
-  res.json({ user });
+  // Hoist company name onto the user object so the web /more card can show
+  // the human-readable company name instead of the opaque companyId slug.
+  const flattened = user
+    ? { ...user, companyName: user.company?.name ?? null, company: undefined }
+    : null;
+  res.json({ user: flattened });
 });
 
 export default router;
