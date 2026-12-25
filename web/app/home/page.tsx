@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PhoneShell } from "@/components/PhoneShell";
 import { TopBar } from "@/components/TopBar";
@@ -8,10 +8,19 @@ import { BottomNav, NavItem } from "@/components/BottomNav";
 import { auth, AuthUser } from "@/lib/auth";
 import * as outbox from "@/lib/outbox";
 import { navForRole as sharedNavForRole } from "@/lib/nav";
+import { reportsApi, RoleSummary, VisitsTrendPoint } from "@/lib/reports";
+import { tourPlansApi, TourPlan } from "@/lib/approvals";
+import { localDateISO } from "@/lib/attendance";
+import { ApiError } from "@/lib/api";
 
 export default function HomePage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [kpis, setKpis] = useState<RoleSummary["kpis"] | null>(null);
+  const [trend, setTrend] = useState<VisitsTrendPoint[]>([]);
+  const [todaysPlan, setTodaysPlan] = useState<TourPlan | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     const u = auth.getUser();
@@ -19,20 +28,40 @@ export default function HomePage() {
     else setUser(u);
   }, [router]);
 
+  const load = useCallback(async (role: AuthUser["role"]) => {
+    setLoading(true); setErr(null);
+    const today = localDateISO();
+    try {
+      const [sum, tr, plan] = await Promise.all([
+        reportsApi.roleSummary(),
+        reportsApi.visitsTrend(),
+        role === "FIELD_PERSON"
+          ? tourPlansApi.list({ from: today, to: today })
+          : Promise.resolve({ plans: [] as TourPlan[] }),
+      ]);
+      setKpis(sum.kpis);
+      setTrend(tr.trend);
+      setTodaysPlan(plan.plans[0] ?? null);
+    } catch (e) {
+      setErr(mapErr(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { if (user) load(user.role); }, [user, load]);
+
   if (!user) return null;
 
   const role = user.role;
   const firstName = user.name.split(" ")[0] || user.name;
-  const greeting = pickGreeting();
-
-  const nav = navForRole(role);
 
   return (
     <PhoneShell
       topBar={
         <TopBar
           title={firstName}
-          subtitle={roleLabel(role)}
+          subtitle={`${pickGreeting()} · ${roleLabel(role)}`}
           trailing={
             <button
               onClick={() => { outbox.clear(); auth.clear(); router.replace("/login"); }}
@@ -43,50 +72,259 @@ export default function HomePage() {
           }
         />
       }
-      bottomNav={<BottomNav items={nav} />}
+      bottomNav={<BottomNav items={navForRole(role)} />}
     >
-      <div className="p-4 flex flex-col gap-4">
-        <section className="rounded-2xl bg-[color:var(--surface)] p-5 shadow-sm">
-          <p className="text-sm text-[color:var(--on-surface-variant)]">{greeting}</p>
-          <h2 className="text-2xl font-bold mt-1">Welcome back</h2>
-          <p className="text-sm text-[color:var(--on-surface-variant)] mt-3">
-            This is the web version of the app. The real screens arrive one by
-            one — Clients, Visits, Tour plan, DCR, Approvals, Reports. Everything
-            you build here will port straight back to Android.
-          </p>
+      <div className="p-4 flex flex-col gap-4 pb-20">
+        {err && (
+          <div className="rounded-xl bg-red-50 text-red-700 text-sm p-3 flex justify-between items-center">
+            <span>{err}</span>
+            <button onClick={() => load(role)} className="font-medium">Try again</button>
+          </div>
+        )}
+
+        {loading && !kpis ? (
+          <p className="text-sm text-[color:var(--on-surface-variant)]">Loading your dashboard…</p>
+        ) : kpis ? (
+          <>
+            {role === "FIELD_PERSON" && (
+              <TodaysPlanSection
+                plan={todaysPlan}
+                punchedIn={kpis.activeToday > 0}
+                router={router}
+              />
+            )}
+
+            <KpiGrid kpis={kpis} role={role} />
+
+            <TrendChart points={trend} />
+          </>
+        ) : null}
+
+        <section>
+          <h3 className="text-sm font-semibold text-[color:var(--on-surface)] px-1 mb-2">
+            Quick actions
+          </h3>
+          <div className="grid grid-cols-2 gap-3">
+            {quickActionsForRole(role).map((a) => (
+              <button
+                key={a.label}
+                onClick={() => a.href && router.push(a.href)}
+                disabled={!a.href}
+                className="aspect-square rounded-2xl bg-[color:var(--surface)] shadow-sm flex flex-col items-center justify-center gap-2 text-sm disabled:opacity-60"
+              >
+                <span className="w-10 h-10 rounded-xl bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] flex items-center justify-center font-semibold">
+                  {a.initial}
+                </span>
+                <span className="text-[color:var(--on-surface)]">{a.label}</span>
+                {!a.href && (
+                  <span className="text-[10px] text-[color:var(--on-surface-variant)]">soon</span>
+                )}
+              </button>
+            ))}
+          </div>
         </section>
 
-        <section className="grid grid-cols-2 gap-3">
-          {quickActionsForRole(role).map((a) => (
-            <button
-              key={a.label}
-              onClick={() => a.href && router.push(a.href)}
-              disabled={!a.href}
-              className="aspect-square rounded-2xl bg-[color:var(--surface)] shadow-sm flex flex-col items-center justify-center gap-2 text-sm disabled:opacity-60"
-            >
-              <span className="w-10 h-10 rounded-xl bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] flex items-center justify-center font-semibold">
-                {a.initial}
-              </span>
-              <span className="text-[color:var(--on-surface)]">{a.label}</span>
-              {!a.href && (
-                <span className="text-[10px] text-[color:var(--on-surface-variant)]">soon</span>
-              )}
-            </button>
-          ))}
-        </section>
-
-        <section className="rounded-2xl bg-[color:var(--surface)] p-5 shadow-sm">
+        <section className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
           <h3 className="text-sm font-semibold">Signed in as</h3>
-          <dl className="mt-2 text-sm space-y-1">
+          <dl className="mt-1.5 text-xs space-y-0.5">
             <Row k="Name" v={user.name} />
             <Row k="Email" v={user.email} />
-            <Row k="Role" v={roleLabel(role)} />
-            {user.companyId && <Row k="Company" v={user.companyId} />}
           </dl>
         </section>
       </div>
     </PhoneShell>
   );
+}
+
+function TodaysPlanSection({
+  plan, punchedIn, router,
+}: {
+  plan: TourPlan | null;
+  punchedIn: boolean;
+  router: ReturnType<typeof useRouter>;
+}) {
+  const entries = plan?.entries ?? [];
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm overflow-hidden">
+      <div className="px-4 pt-3 pb-2 flex items-center justify-between">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">
+            Today
+          </p>
+          <h2 className="text-base font-semibold mt-0.5">Your plan</h2>
+        </div>
+        <span
+          className={`text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full`}
+          style={{
+            color: punchedIn ? "#15803d" : "#92400e",
+            background: punchedIn ? "#dcfce7" : "#fef3c7",
+          }}
+        >
+          {punchedIn ? "Punched in" : "Not punched in"}
+        </span>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="px-4 pb-4">
+          <p className="text-sm text-[color:var(--on-surface-variant)]">
+            No plan filed for today yet.
+          </p>
+          <button
+            onClick={() => router.push("/plan")}
+            className="mt-2 text-sm text-[color:var(--primary)] font-medium"
+          >
+            Create today's plan →
+          </button>
+        </div>
+      ) : (
+        <ul className="divide-y divide-[color:var(--outline-variant,#e5e7eb)]">
+          {entries.map((e, i) => (
+            <li key={e.id} className="px-4 py-2 flex items-center gap-3">
+              <div className="w-7 h-7 rounded-full bg-[color:var(--primary-container)] text-[color:var(--on-primary-container)] text-xs font-semibold flex items-center justify-center shrink-0">
+                {i + 1}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium truncate">
+                  {e.client?.name ?? e.area ?? "Area visit"}
+                </p>
+                <p className="text-[11px] text-[color:var(--on-surface-variant)] truncate">
+                  {[e.client?.type, e.area, e.notes].filter(Boolean).join(" · ") || "No notes"}
+                </p>
+              </div>
+            </li>
+          ))}
+          <li className="px-4 py-2 flex justify-between items-center text-xs">
+            <span className="text-[color:var(--on-surface-variant)]">
+              {entries.length} planned stop{entries.length === 1 ? "" : "s"}
+            </span>
+            <button
+              onClick={() => router.push("/plan")}
+              className="text-[color:var(--primary)] font-medium"
+            >
+              Edit plan
+            </button>
+          </li>
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function KpiGrid({ kpis, role }: { kpis: RoleSummary["kpis"]; role: AuthUser["role"] }) {
+  const tiles = tilesForRole(role, kpis);
+  return (
+    <section>
+      <h2 className="text-sm font-semibold text-[color:var(--on-surface)] px-1 mb-2">At a glance</h2>
+      <div className="grid grid-cols-2 gap-2">
+        {tiles.map((t) => (
+          <div key={t.label} className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-3 flex flex-col justify-between">
+            <p className="text-[10px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">
+              {t.label}
+            </p>
+            <p className="text-xl font-bold mt-1">{t.value}</p>
+            {t.sub && <p className="text-[10px] text-[color:var(--on-surface-variant)] mt-0.5 truncate">{t.sub}</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function tilesForRole(
+  role: AuthUser["role"],
+  k: RoleSummary["kpis"],
+): Array<{ label: string; value: string; sub?: string }> {
+  if (role === "ADMIN") {
+    return [
+      { label: "Billable users", value: String(k.billableUsers), sub: `${k.totalReps} field reps` },
+      { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps punched in" },
+      { label: "Visits this month", value: fmtNum(k.monthVisits), sub: `${k.attainmentPct}% attainment` },
+      { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: `₹${fmtNum(k.pendingExpensesAmount)} pending` },
+      { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: `${k.pendingExpensesCount} exp · ${k.pendingTourPlans} plans` },
+      { label: "Calls today", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
+    ];
+  }
+  if (role === "FIELD_PERSON") {
+    return [
+      { label: "Today's visits", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
+      { label: "Attainment", value: `${k.attainmentPct}%`, sub: `${k.monthVisits}/${k.monthPlanned} this month` },
+      { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: k.pendingExpensesAmount > 0 ? `₹${fmtNum(k.pendingExpensesAmount)} pending` : "all cleared" },
+      { label: "Pending expenses", value: String(k.pendingExpensesCount), sub: k.pendingExpensesCount === 0 ? "nothing waiting" : "with your manager" },
+    ];
+  }
+  // SM / RM
+  return [
+    { label: "Active today", value: `${k.activeToday}/${k.totalReps}`, sub: "reps punched in" },
+    { label: "Calls today", value: `${k.callsToday}/${k.callsPlannedToday}`, sub: "done / planned" },
+    { label: "Visits this month", value: fmtNum(k.monthVisits), sub: `${k.attainmentPct}% attainment` },
+    { label: "Approvals waiting", value: String(k.pendingExpensesCount + k.pendingTourPlans), sub: `${k.pendingExpensesCount} exp · ${k.pendingTourPlans} plans` },
+    { label: "Spend this month", value: `₹${fmtNum(k.monthSpendInr)}`, sub: `₹${fmtNum(k.pendingExpensesAmount)} pending` },
+    { label: "Team size", value: String(k.totalUsers), sub: `${k.totalReps} field reps` },
+  ];
+}
+
+function TrendChart({ points }: { points: VisitsTrendPoint[] }) {
+  const chart = useMemo(() => buildTrendChart(points), [points]);
+  if (!chart) return null;
+
+  return (
+    <section className="rounded-2xl bg-[color:var(--surface)] shadow-sm p-4">
+      <div className="flex items-end justify-between mb-1">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">
+            Visits — last 30 days
+          </p>
+          <p className="text-xl font-bold">{fmtNum(chart.total)}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[10px] uppercase tracking-wide text-[color:var(--on-surface-variant)]">
+            Last 7 vs prior 7
+          </p>
+          <p className={`text-xs font-semibold ${chart.delta >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+            {chart.delta >= 0 ? "▲" : "▼"} {Math.abs(chart.delta)}%
+          </p>
+        </div>
+      </div>
+      <svg viewBox={`0 0 ${chart.W} ${chart.H}`} className="w-full h-16">
+        <polyline
+          fill="none"
+          stroke="var(--primary)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          points={chart.points}
+        />
+      </svg>
+      <div className="flex justify-between text-[10px] text-[color:var(--on-surface-variant)]">
+        <span>{chart.firstDate}</span>
+        <span>{chart.lastDate}</span>
+      </div>
+    </section>
+  );
+}
+
+function buildTrendChart(points: VisitsTrendPoint[]) {
+  if (points.length === 0) return null;
+  const total = points.reduce((s, p) => s + p.count, 0);
+  const max = Math.max(1, ...points.map((p) => p.count));
+  const W = 320;
+  const H = 70;
+  const step = W / Math.max(1, points.length - 1);
+  const pts = points.map((p, i) => {
+    const x = i * step;
+    const y = H - (p.count / max) * (H - 6) - 3;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+
+  const last7 = points.slice(-7).reduce((s, p) => s + p.count, 0);
+  const prev7 = points.slice(-14, -7).reduce((s, p) => s + p.count, 0);
+  const delta = prev7 === 0 ? (last7 > 0 ? 100 : 0) : Math.round(((last7 - prev7) / prev7) * 100);
+
+  return {
+    W, H, points: pts, total, delta,
+    firstDate: fmtShortDate(points[0]?.date),
+    lastDate: fmtShortDate(points[points.length - 1]?.date),
+  };
 }
 
 function Row({ k, v }: { k: string; v: string }) {
@@ -118,8 +356,18 @@ function navForRole(role: AuthUser["role"]): NavItem[] {
   return sharedNavForRole(role);
 }
 
-function Dot() {
-  return <span className="inline-block w-2 h-2 rounded-full bg-current" />;
+function fmtNum(n: number): string { return n.toLocaleString(); }
+
+function fmtShortDate(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+function mapErr(e: unknown): string {
+  if (e instanceof ApiError) return e.message || "Something went wrong.";
+  if (e instanceof TypeError) return "Can't reach the server.";
+  return e instanceof Error ? e.message : "Something went wrong.";
 }
 
 type QuickAction = { label: string; initial: string; href?: string };
