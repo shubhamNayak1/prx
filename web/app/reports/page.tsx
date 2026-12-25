@@ -26,7 +26,6 @@ export default function ReportsPage() {
   useEffect(() => {
     const u = auth.getUser();
     if (!u) { router.replace("/login"); return; }
-    if (u.role === "FIELD_PERSON") { router.replace("/home"); return; }
     setMe(u);
   }, [router]);
 
@@ -52,8 +51,14 @@ export default function ReportsPage() {
     <PhoneShell
       topBar={
         <TopBar
-          title="Reports"
-          subtitle={me.role === "ADMIN" ? "Company overview" : "Your team"}
+          title={me.role === "FIELD_PERSON" ? "My report" : "Reports"}
+          subtitle={
+            me.role === "ADMIN"
+              ? "Company overview"
+              : me.role === "FIELD_PERSON"
+                ? "Your activity, last 30 days"
+                : "Your team"
+          }
           trailing={
             <button
               onClick={() => router.push("/home")}
@@ -85,7 +90,7 @@ export default function ReportsPage() {
               role={me.role}
               onDrill={(t) => router.push(`/team?focus=${t.id}`)}
             />
-            <ActionsSection />
+            <ActionsSection role={me.role} />
           </>
         ) : null}
       </div>
@@ -95,7 +100,8 @@ export default function ReportsPage() {
 
 function KpiSection({ kpis, role }: { kpis: RoleSummary["kpis"]; role: AuthUser["role"] }) {
   // Tile order shifts by role: admins want billable + spend front and center,
-  // managers want attainment + today-activity first.
+  // managers want attainment + today-activity first, and the field person
+  // sees everything through a self-only lens.
   const tiles: Array<{ label: string; value: string; sub?: string }> = role === "ADMIN"
     ? [
         { label: "Billable users", value: String(kpis.billableUsers), sub: `${kpis.totalReps} reps` },
@@ -104,6 +110,15 @@ function KpiSection({ kpis, role }: { kpis: RoleSummary["kpis"]; role: AuthUser[
         { label: "Spend this month", value: `₹${fmtNum(kpis.monthSpendInr)}`, sub: `₹${fmtNum(kpis.pendingExpensesAmount)} pending` },
         { label: "Approvals waiting", value: String(kpis.pendingExpensesCount + kpis.pendingTourPlans), sub: `${kpis.pendingExpensesCount} exp · ${kpis.pendingTourPlans} plans` },
         { label: "Calls today", value: `${kpis.callsToday}/${kpis.callsPlannedToday}`, sub: "visited / planned" },
+      ]
+    : role === "FIELD_PERSON"
+    ? [
+        { label: "Today's visits", value: `${kpis.callsToday}/${kpis.callsPlannedToday}`, sub: "done / planned" },
+        { label: "Attainment", value: `${kpis.attainmentPct}%`, sub: `${kpis.monthVisits}/${kpis.monthPlanned} this month` },
+        { label: "Visits this month", value: fmtNum(kpis.monthVisits), sub: kpis.monthPlanned > 0 ? `${kpis.monthPlanned} planned` : "no plan yet" },
+        { label: "Spend this month", value: `₹${fmtNum(kpis.monthSpendInr)}`, sub: kpis.pendingExpensesAmount > 0 ? `₹${fmtNum(kpis.pendingExpensesAmount)} pending` : "all cleared" },
+        { label: "Pending expenses", value: String(kpis.pendingExpensesCount), sub: kpis.pendingExpensesCount === 0 ? "nothing waiting" : "with your manager" },
+        { label: "Punched in today", value: kpis.activeToday > 0 ? "Yes" : "No", sub: kpis.activeToday > 0 ? "attendance marked" : "not marked" },
       ]
     : [
         { label: "Active today", value: `${kpis.activeToday}/${kpis.totalReps}`, sub: "field reps punched in" },
@@ -250,7 +265,18 @@ function StatusPill({ status }: { status: TeamEntry["status"] }) {
   );
 }
 
-function ActionsSection() {
+function ActionsSection({ role }: { role: AuthUser["role"] }) {
+  if (role === "FIELD_PERSON") {
+    return (
+      <section className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
+        <h2 className="text-sm font-semibold">Dig deeper</h2>
+        <p className="text-xs text-[color:var(--on-surface-variant)] mt-1">
+          Download your day's call report from <a href="/dcr" className="text-[color:var(--primary)] font-medium">Today's DCR</a>,
+          itemise expenses in <a href="/expenses" className="text-[color:var(--primary)] font-medium">My expenses</a>, or check punch history in <a href="/attendance" className="text-[color:var(--primary)] font-medium">Attendance</a>.
+        </p>
+      </section>
+    );
+  }
   return (
     <section className="rounded-2xl bg-[color:var(--surface)] p-4 shadow-sm">
       <h2 className="text-sm font-semibold">Deep reports</h2>
