@@ -77,6 +77,72 @@ enum InvStatus {
   VOID
 }
 
+// ───────────────────────── Leaves & holidays ─────────────────────────
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EARNED
+  COMP_OFF
+  LOP
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+model LeaveRequest {
+  id           String      @id @default(cuid())
+  companyId    String
+  userId       String
+  user         User        @relation("LeaveBy", fields: [userId], references: [id])
+  type         LeaveType
+  startDate    DateTime    // Local midnight of the first day (UTC).
+  endDate      DateTime    // Local midnight of the last day (UTC); inclusive.
+  // Half-day support: when true, the single-day request covers just half.
+  // Multi-day requests ignore this.
+  halfDay      Boolean     @default(false)
+  // 0.5 or integer days — denormalised at create time so the approvals
+  // list and balance ledger can read without walking dates.
+  totalDays    Float
+  reason       String?
+  status       LeaveStatus @default(PENDING)
+  decidedById  String?
+  decidedBy    User?       @relation("LeaveApprover", fields: [decidedById], references: [id])
+  decidedAt    DateTime?
+  decisionNote String?
+  createdAt    DateTime    @default(now())
+
+  @@index([companyId, status, startDate])
+  @@index([userId, startDate])
+}
+
+model LeaveQuota {
+  id        String    @id @default(cuid())
+  companyId String
+  year      Int       // 2027, 2028 …
+  type      LeaveType
+  // Annual quota in days, admin-set. 0 means no entitlement (LOP for everyone).
+  days      Float
+
+  @@unique([companyId, year, type])
+}
+
+model Holiday {
+  id         String   @id @default(cuid())
+  companyId  String
+  date       DateTime // Local midnight (UTC), one row per observed day.
+  name       String   // "Republic Day", "Diwali"
+  isOptional Boolean  @default(false) // Some companies let reps pick among optional holidays.
+  createdAt  DateTime @default(now())
+
+  @@unique([companyId, date])
+  @@index([companyId, date])
+}
+
 model Subscription {
   id                 String        @id @default(cuid())
   companyId          String        @unique
@@ -166,6 +232,8 @@ model User {
   monthlyTargets      MonthlyTarget[]
   passwordResets      PasswordResetToken[]
   emailVerifications  EmailVerificationToken[]
+  leaves              LeaveRequest[] @relation("LeaveBy")
+  leavesApproved      LeaveRequest[] @relation("LeaveApprover")
 
   @@index([companyId])
   @@index([managerId])

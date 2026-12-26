@@ -702,6 +702,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Samples", initial: "S", href: "/samples" },
       { label: "Joint work", initial: "J", href: "/joint-work" },
       { label: "RCPA", initial: "%", href: "/rcpa" },
+      { label: "Leaves", initial: "L", href: "/leaves" },
     ];
   }
   if (role === "ADMIN") {
@@ -715,6 +716,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Targets", initial: "T", href: "/targets" },
       { label: "Settings", initial: "⚙", href: "/settings" },
       { label: "Samples", initial: "Sm", href: "/samples" },
+      { label: "Leaves", initial: "L", href: "/leaves" },
     ];
   }
   // SM / RM
@@ -726,5 +728,6 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
     { label: "Products", initial: "℞", href: "/products" },
     { label: "Orders", initial: "O", href: "/orders" },
     { label: "Samples", initial: "Sm", href: "/samples" },
+    { label: "Leaves", initial: "L", href: "/leaves" },
   ];
 }

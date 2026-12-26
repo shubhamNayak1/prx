@@ -85,6 +85,11 @@ router.post('/', registerByIp, async (req, res) => {
     },
   });
 
+  // Seed the new tenant with sensible defaults for leaves and holidays.
+  // Admin can edit any of this from /settings before the team starts using
+  // leave tracking.
+  await seedLeaveDefaults(company.id, now.getFullYear());
+
   // Send verification email — a 24-hour single-use token with the same
   // shape as the password-reset token. The admin can't sign in until this
   // link is clicked, so we don't hand back a session here.
@@ -116,5 +121,51 @@ router.post('/', registerByIp, async (req, res) => {
     next: 'Check your inbox for a verification link.',
   });
 });
+
+async function seedLeaveDefaults(companyId: string, currentYear: number) {
+  // Seed the current year and the next one so a tenant signing up in Dec
+  // still has an annual calendar ready for Jan.
+  const defaults: Array<[string, number]> = [
+    ['CASUAL', 12], ['SICK', 10], ['EARNED', 15], ['COMP_OFF', 0], ['LOP', 0],
+  ];
+  for (const year of [currentYear, currentYear + 1]) {
+    for (const [type, days] of defaults) {
+      await prisma.leaveQuota.upsert({
+        where: { companyId_year_type: { companyId, year, type: type as never } },
+        update: {},
+        create: { companyId, year, type: type as never, days },
+      });
+    }
+  }
+
+  // 2027 India gazetted holidays — same list as the migration backfill.
+  // Only insert when the record of the day is missing, so re-running is safe.
+  const h2027: Array<[string, string]> = [
+    ['2027-01-26', 'Republic Day'],
+    ['2027-03-02', 'Holi'],
+    ['2027-03-19', 'Good Friday'],
+    ['2027-04-14', 'Ambedkar Jayanti'],
+    ['2027-05-01', 'Labour Day'],
+    ['2027-05-20', 'Eid al-Fitr'],
+    ['2027-07-28', 'Eid al-Adha'],
+    ['2027-08-15', 'Independence Day'],
+    ['2027-08-25', 'Raksha Bandhan'],
+    ['2027-09-03', 'Janmashtami'],
+    ['2027-10-02', 'Gandhi Jayanti'],
+    ['2027-10-08', 'Dussehra'],
+    ['2027-10-29', 'Diwali'],
+    ['2027-11-15', 'Guru Nanak Jayanti'],
+    ['2027-12-25', 'Christmas Day'],
+  ];
+  for (const [dateStr, name] of h2027) {
+    const [y, m, d] = dateStr.split('-').map((n) => parseInt(n, 10));
+    const date = new Date(Date.UTC(y, m - 1, d));
+    await prisma.holiday.upsert({
+      where: { companyId_date: { companyId, date } },
+      update: {},
+      create: { companyId, date, name, isOptional: false },
+    });
+  }
+}
 
 export default router;
