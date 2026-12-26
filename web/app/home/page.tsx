@@ -717,6 +717,7 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
       { label: "Settings", initial: "⚙", href: "/settings" },
       { label: "Samples", initial: "Sm", href: "/samples" },
       { label: "Leaves", initial: "L", href: "/leaves" },
+      { label: "Compliance", initial: "✓", href: "/compliance" },
     ];
   }
   // SM / RM
@@ -729,5 +730,6 @@ function quickActionsForRole(role: AuthUser["role"]): QuickAction[] {
     { label: "Orders", initial: "O", href: "/orders" },
     { label: "Samples", initial: "Sm", href: "/samples" },
     { label: "Leaves", initial: "L", href: "/leaves" },
+    { label: "Compliance", initial: "✓", href: "/compliance" },
   ];
 }

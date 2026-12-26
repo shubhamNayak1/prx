@@ -208,6 +208,11 @@ model User {
   employeeCode String?  @unique
   grade        String?  // Tier for TA/DA, e.g., "MR1", "ASM", "RSM"
   hq           String?  // Head-quarter city, printed on DCR header (e.g., "SATNA")
+  // Territory centre for soft-geofence audits. If set, punches more than
+  // `hqRadiusKm` away are flagged in the out-of-area report. Null = no audit.
+  hqLat        Float?
+  hqLng        Float?
+  hqRadiusKm   Float?   // Nullable — if admin leaves it, falls back to 25km in the report query.
   managerId    String?
   manager      User?    @relation("Hierarchy", fields: [managerId], references: [id])
   reports      User[]   @relation("Hierarchy")
@@ -586,6 +591,12 @@ model SampleDistribution {
   distributedAt DateTime    @default(now())
   actionLat     Float?      // Rep's GPS at the moment of distribution
   actionLng     Float?
+  // UCPMP compliance: photo of the doctor's signed acknowledgement slip.
+  // S3 key shape matches the visit/attendance photos. Null for distributions
+  // made before the UCPMP enforcement wave (back-fill is up to the admin).
+  signedSlipPhoto String?
+  doctorName      String?  // Captured at slip time for the register, in case
+                           // the rep later reassigns the Visit's client.
 
   @@index([userId, distributedAt])
   @@index([sampleIssueId])

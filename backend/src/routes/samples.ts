@@ -217,6 +217,11 @@ const distSchema = z.object({
   quantity: z.number().int().positive(),
   actionLat: z.number().optional(),
   actionLng: z.number().optional(),
+  // UCPMP: the signed acknowledgement slip. Optional on the API so a rep
+  // in a bad network spot can still log the distribution and attach the
+  // photo later via PATCH. The compliance report flags any row without one.
+  signedSlipPhoto: z.string().optional(),
+  doctorName: z.string().optional(),
 });
 
 router.post('/distributions', async (req, res) => {
@@ -243,9 +248,32 @@ router.post('/distributions', async (req, res) => {
       userId: req.auth!.userId,
       actionLat: parsed.data.actionLat,
       actionLng: parsed.data.actionLng,
+      signedSlipPhoto: parsed.data.signedSlipPhoto,
+      doctorName: parsed.data.doctorName,
     },
   });
   res.status(201).json({ distribution: dist });
+});
+
+const distPatchSchema = z.object({
+  signedSlipPhoto: z.string().optional(),
+  doctorName: z.string().optional(),
+});
+
+// Attach the slip photo after the fact (e.g. for distributions logged
+// offline where the photo picker couldn't reach S3 at the time).
+router.patch('/distributions/:id', async (req, res) => {
+  const parsed = distPatchSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Invalid input' });
+  const dist = await prisma.sampleDistribution.findFirst({
+    where: { id: req.params.id, userId: req.auth!.userId },
+  });
+  if (!dist) return res.status(404).json({ error: 'Distribution not found' });
+  const updated = await prisma.sampleDistribution.update({
+    where: { id: dist.id },
+    data: parsed.data,
+  });
+  res.json({ distribution: updated });
 });
 
 // ───────── Monthly report (admin + managers) ─────────

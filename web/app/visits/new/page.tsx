@@ -268,6 +268,13 @@ function VisitCaptureForm({
       }
 
       const visitId = result.data.visit.id;
+      // UCPMP: the visit's own proof-of-visit photo doubles as the signed
+      // slip for any samples given at this visit. If the rep attached one,
+      // it travels onto each distribution so the compliance report lights up
+      // green. If they didn't, the row stays flagged until they attach one
+      // later.
+      const slipPhoto = photo?.key ?? undefined;
+      const doctorName = client.name;
       for (const { issueId, q } of toGive) {
         try {
           await samplesApi.distribute({
@@ -276,6 +283,8 @@ function VisitCaptureForm({
             quantity: q,
             actionLat: geoIn?.lat,
             actionLng: geoIn?.lng,
+            signedSlipPhoto: slipPhoto,
+            doctorName,
           });
         } catch (e) {
           setErr(`Visit saved but sample give-out failed: ${mapErr(e)}`);

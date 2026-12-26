@@ -58,6 +58,13 @@ export type SampleDistributionInput = {
   quantity: number;
   actionLat?: number;
   actionLng?: number;
+  signedSlipPhoto?: string;
+  doctorName?: string;
+};
+
+export type DistributionPatch = {
+  signedSlipPhoto?: string;
+  doctorName?: string;
 };
 
 export type SamplesReportRepRow = {
@@ -114,6 +121,8 @@ export const samplesApi = {
   balance: () => api.get<{ balance: SampleBalanceRow[] }>("/api/samples/balance"),
   distribute: (input: SampleDistributionInput) =>
     api.post<{ distribution: unknown }>("/api/samples/distributions", input),
+  patchDistribution: (id: string, patch: DistributionPatch) =>
+    api.patch<{ distribution: unknown }>(`/api/samples/distributions/${id}`, patch),
   report: (month: string) =>
     api.get<SamplesReport>(`/api/samples/report?month=${encodeURIComponent(month)}`),
   reportCsvUrl: (month: string) =>

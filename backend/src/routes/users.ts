@@ -57,6 +57,10 @@ const createUserSchema = z.object({
   grade: z.string().optional(),
   employeeCode: z.string().optional(),
   managerId: z.string().optional().nullable(),
+  hq: z.string().optional(),
+  hqLat: z.number().min(-90).max(90).optional(),
+  hqLng: z.number().min(-180).max(180).optional(),
+  hqRadiusKm: z.number().min(0).max(1000).optional(),
 });
 
 router.post('/', requireRole(Role.ADMIN), enforceTrialUserCap, async (req, res) => {
