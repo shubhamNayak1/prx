@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma';
 import { requireAuth, requireRole } from '../middleware/auth';
 import { enforceTrialUserCap } from '../middleware/subscription';
 import { canReportTo } from '../lib/roles';
+import { audit } from '../lib/audit';
 
 const router = Router();
 
@@ -107,6 +108,15 @@ router.post('/', requireRole(Role.ADMIN), enforceTrialUserCap, async (req, res) 
     },
     select: { id: true, name: true, email: true, role: true },
   });
+  audit({
+    companyId: req.auth!.companyId,
+    actorId: req.auth!.userId,
+    action: 'CREATE',
+    entity: 'User',
+    entityId: user.id,
+    entityLabel: user.name,
+    meta: { role: user.role, email: user.email },
+  });
   res.status(201).json({ user });
 });
 
@@ -134,6 +144,24 @@ router.patch('/:id', requireRole(Role.ADMIN), async (req, res) => {
     },
     select: { id: true, name: true, email: true, role: true, isActive: true, managerId: true },
   });
+  // Diff only changed fields that matter — don't dump the whole patch so
+  // the audit meta stays small.
+  const changes: Record<string, { from: unknown; to: unknown }> = {};
+  for (const [k, v] of Object.entries(rest)) {
+    if (v !== undefined && (target as Record<string, unknown>)[k] !== v) {
+      changes[k] = { from: (target as Record<string, unknown>)[k], to: v };
+    }
+  }
+  if (password) changes.password = { from: '***', to: '***' };
+  audit({
+    companyId: req.auth!.companyId,
+    actorId: req.auth!.userId,
+    action: 'UPDATE',
+    entity: 'User',
+    entityId: user.id,
+    entityLabel: user.name,
+    meta: Object.keys(changes).length ? { changes } : undefined,
+  });
   res.json({ user });
 });
 
@@ -143,6 +171,15 @@ router.delete('/:id', requireRole(Role.ADMIN), async (req, res) => {
   });
   if (!target) return res.status(404).json({ error: 'User not found' });
   await prisma.user.update({ where: { id: target.id }, data: { isActive: false } });
+  audit({
+    companyId: req.auth!.companyId,
+    actorId: req.auth!.userId,
+    action: 'DELETE',
+    entity: 'User',
+    entityId: target.id,
+    entityLabel: target.name,
+    meta: { note: 'soft-delete (set isActive=false)' },
+  });
   res.status(204).end();
 });
 

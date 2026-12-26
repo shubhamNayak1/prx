@@ -33,6 +33,7 @@ import adminLogRoutes from './routes/admin-logs';
 import leaveRoutes from './routes/leaves';
 import { holidaysRouter, quotaRouter } from './routes/holidays';
 import complianceRoutes from './routes/compliance';
+import auditRoutes from './routes/audit';
 
 // Wire Prisma's query event stream into the slow-query logger. The threshold
 // is read inside recordSlowQuery via env, so there's no double-sourcing.
@@ -134,6 +135,7 @@ app.use('/api/leaves', leaveRoutes);
 app.use('/api/holidays', holidaysRouter);
 app.use('/api/leave-quotas', quotaRouter);
 app.use('/api/compliance', complianceRoutes);
+app.use('/api/audit', auditRoutes);
 
 app.use(errorHandler);
 

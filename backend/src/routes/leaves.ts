@@ -4,6 +4,7 @@ import { LeaveType, LeaveStatus, Role } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { isApprover, isManager } from '../lib/roles';
+import { audit } from '../lib/audit';
 
 const router = Router();
 router.use(requireAuth);
@@ -171,6 +172,20 @@ router.post('/:id/decide', async (req, res) => {
       decidedById: me.userId,
       decidedAt: new Date(),
       decisionNote: parsed.data.note,
+    },
+    include: { user: { select: { name: true } } },
+  });
+  audit({
+    companyId: me.companyId,
+    actorId: me.userId,
+    action: parsed.data.action === 'APPROVE' ? 'APPROVE' : 'REJECT',
+    entity: 'LeaveRequest',
+    entityId: updated.id,
+    entityLabel: updated.user.name,
+    meta: {
+      type: updated.type,
+      days: updated.totalDays,
+      note: parsed.data.note,
     },
   });
   res.json({ leave: updated });

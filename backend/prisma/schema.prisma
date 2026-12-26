@@ -77,6 +77,35 @@ enum InvStatus {
   VOID
 }
 
+// ───────────────────────── Audit log ─────────────────────────
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  APPROVE
+  REJECT
+  LOGIN
+  LOGOUT
+}
+
+model AuditLog {
+  id         String      @id @default(cuid())
+  companyId  String
+  actorId    String?     // Null for unauthenticated events (failed login attempts).
+  actorName  String?     // Captured at write time so later user-rename doesn't rewrite history.
+  action     AuditAction
+  entity     String      // "User", "LeaveRequest", "SampleProduct", …
+  entityId   String?
+  entityLabel String?    // Human label at the time of the action (e.g., "Amit Singh").
+  meta       Json?       // Diff or payload summary. Small — the before/after of the few fields that changed.
+  at         DateTime    @default(now())
+
+  @@index([companyId, at])
+  @@index([companyId, entity, at])
+  @@index([actorId])
+}
+
 // ───────────────────────── Leaves & holidays ─────────────────────────
 
 enum LeaveType {
