@@ -14,6 +14,7 @@ import {
 import { UserDialog } from "./UserDialog";
 import { UserDetailSheet } from "./UserDetailSheet";
 import { HierarchyTree } from "./HierarchyTree";
+import { BulkImportDialog } from "./BulkImportDialog";
 
 type Tab = "list" | "tree";
 type ActiveFilter = "active" | "inactive";
@@ -38,6 +39,7 @@ export default function PeoplePage() {
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [sheetBusy, setSheetBusy] = useState(false);
   const [confirmDeactivate, setConfirmDeactivate] = useState<User | null>(null);
+  const [showBulkImport, setShowBulkImport] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -164,13 +166,21 @@ export default function PeoplePage() {
           title="People"
           subtitle={users ? `${counts.active} active · ${counts.inactive} inactive` : "Loading…"}
           trailing={
-            <button
-              onClick={reload}
-              disabled={loading}
-              className="text-xs text-[color:var(--primary)] font-medium disabled:opacity-50"
-            >
-              Reload
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowBulkImport(true)}
+                className="text-xs text-[color:var(--primary)] font-medium"
+              >
+                Import CSV
+              </button>
+              <button
+                onClick={reload}
+                disabled={loading}
+                className="text-xs text-[color:var(--primary)] font-medium disabled:opacity-50"
+              >
+                Reload
+              </button>
+            </div>
           }
         />
       }
@@ -314,6 +324,13 @@ export default function PeoplePage() {
           busy={sheetBusy}
           onCancel={() => setConfirmDeactivate(null)}
           onConfirm={() => handleToggleActive(confirmDeactivate)}
+        />
+      )}
+
+      {showBulkImport && (
+        <BulkImportDialog
+          onClose={() => setShowBulkImport(false)}
+          onDone={() => { reload(); flash("Users imported"); }}
         />
       )}
 

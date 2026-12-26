@@ -41,6 +41,27 @@ export const usersApi = {
       input,
     ),
   deactivate: (id: string) => api.del<void>(`/api/users/${id}`),
+  bulkImport: (rows: BulkImportRow[]) =>
+    api.post<BulkImportResult>("/api/users/bulk-import", { rows }),
+};
+
+export type BulkImportRow = {
+  name: string;
+  email: string;
+  password: string;
+  role: Role;
+  phone?: string;
+  employeeCode?: string;
+  grade?: string;
+  managerEmail?: string;
+  territory?: string;
+};
+
+export type BulkImportResult = {
+  created: number;
+  skipped: number;
+  total: number;
+  errors: Array<{ email: string; error: string }>;
 };
 
 /** Mirrors backend src/lib/roles.ts#canReportTo so the UI greys out invalid options. */
